@@ -227,7 +227,10 @@ public sealed class SetupWizardForm : Form
             if (control is Label javaLabel && javaLabel.Text == "3. Minecraft version (Java)")
                 javaLabel.Visible = showJava;
             if (control is Label softwareLabel && softwareLabel.Text.StartsWith("Java "))
+            {
                 softwareLabel.Text = crossplay ? "Java software for Geyser crossplay" : "Java server software";
+                softwareLabel.Visible = showJava;
+            }
             if (control is Label fileLabel && fileLabel.Text == "4. Java server file (.jar)")
                 fileLabel.Visible = showJava;
         }
