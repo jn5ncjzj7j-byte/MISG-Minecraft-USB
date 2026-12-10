@@ -123,6 +123,9 @@ public sealed class MainForm : Form
         {
             if (string.IsNullOrWhiteSpace(command.Text))
                 return;
+            var profile = _profiles.SelectedItem as ServerProfile;
+            if (profile is null)
+                return;
             try { GetRunner(profile).SendCommand(command.Text); command.Clear(); }
             catch (Exception ex) { MessageBox.Show(ex.Message); }
         };
@@ -245,6 +248,8 @@ public sealed class MainForm : Form
         var running = profile is not null && IsRunning(profile);
         _start.Enabled = profile is not null && !running;
         _stop.Enabled = running;
+        _status.Text = running ? "●  RUNNING" : "●  OFFLINE";
+        _status.ForeColor = running ? Color.FromArgb(80, 210, 145) : Color.FromArgb(155, 165, 185);
         _eula.Visible = profile?.Edition == "Java";
     }
 
