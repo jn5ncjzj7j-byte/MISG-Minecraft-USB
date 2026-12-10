@@ -4,7 +4,7 @@ A portable Windows application for hosting Minecraft Java Edition, Bedrock Editi
 
 ## Current status
 
-The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard lets users choose Java, Bedrock, or Both, select a Java server software family, choose a Bedrock server engine, enter a profile name and Minecraft version, estimate required USB space, check available drive space, copy files to the USB, and install the matching Java runtime. The dashboard then provides server start/stop controls and live console output. Server software selection is being added in stages; automatic downloads and installation are not yet available for every listed engine.
+The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard changes its software choices based on the selected edition: Java shows the Java server software catalog; Bedrock shows Bedrock server engines; Both creates one Java server profile and limits the Java software choices to Paper or Fabric for the planned Geyser crossplay setup. It also collects a profile name and Minecraft version, estimates required USB space, checks available drive space, copies server files to the USB, and installs the matching Java runtime. The dashboard provides server start/stop controls and live console output. Automatic downloads and Geyser/Floodgate provisioning are not yet available in this build.
 
 For Java Edition, MISG is designed to download a matching Eclipse Temurin Java runtime and keep it inside the USB drive. The host PC does not need a separate Java installation. Java runtimes are stored in `data/runtimes` and reused by compatible server profiles.
 
@@ -86,7 +86,7 @@ The runtime is downloaded from the Eclipse Adoptium API for Windows x64. The fir
 
 - Java: imports a server JAR and launches it with the USB-local Java runtime.
 - Bedrock: imports the Windows dedicated-server executable and launches it.
-- Both: creates separate Java and Bedrock profiles. They run as separate processes and use separate ports/configurations.
+- Both: creates one Java server profile, with Paper or Fabric selected for the intended Geyser-based Bedrock crossplay configuration. This build records the crossplay preference but does not yet download or install Geyser/Floodgate, so crossplay is not ready until that integration is implemented.
 
 MISG does not bundle Minecraft server binaries. Obtain server software from its official publisher and comply with its terms.
 
@@ -108,7 +108,7 @@ dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-conta
 - [x] Start and stop server processes
 - [x] Live console output
 - [x] USB-local Java runtime manager
-- [ ] Official version-aware server downloads
+- [ ] Geyser and Floodgate installation/configuration for Paper and Fabric crossplay\n- [ ] Official version-aware server downloads
 - [ ] Server properties editor
 - [ ] Scheduled and one-click world backups
 - [ ] Resource usage and player status
