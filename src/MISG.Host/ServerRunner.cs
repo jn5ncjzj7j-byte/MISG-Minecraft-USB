@@ -1,0 +1,87 @@
+using System.Diagnostics;
+
+namespace MISG.Host;
+
+public sealed class ServerRunner
+{
+    private Process? _process;
+    public bool IsRunning => _process is { HasExited: false };
+    public event Action<string>? Output;
+    public event Action<bool>? StateChanged;
+
+    public void Start(ServerProfile profile, string directory, bool acceptEula)
+    {
+        if (IsRunning)
+            throw new InvalidOperationException("A server is already running.");
+
+        var executablePath = Path.Combine(directory, profile.Executable);
+        if (!File.Exists(executablePath))
+            throw new FileNotFoundException("The server file could not be found.", executablePath);
+
+        if (profile.Edition == "Java" && !acceptEula)
+            throw new InvalidOperationException("Confirm the Minecraft EULA before starting this Java server.");
+
+        if (profile.Edition == "Java")
+            File.WriteAllText(Path.Combine(directory, "eula.txt"), "eula=true" + Environment.NewLine);
+
+        var start = new ProcessStartInfo
+        {
+            WorkingDirectory = directory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            CreateNoWindow = true
+        };
+
+        if (profile.Edition == "Java")
+        {
+            start.FileName = "java";
+            start.ArgumentList.Add("-Xms1G");
+            start.ArgumentList.Add("-Xmx2G");
+            start.ArgumentList.Add("-jar");
+            start.ArgumentList.Add(executablePath);
+            start.ArgumentList.Add("nogui");
+        }
+        else
+        {
+            start.FileName = executablePath;
+        }
+
+        _process = new Process { StartInfo = start, EnableRaisingEvents = true };
+        _process.OutputDataReceived += (_, e) => { if (e.Data is not null) Output?.Invoke(e.Data); };
+        _process.ErrorDataReceived += (_, e) => { if (e.Data is not null) Output?.Invoke(e.Data); };
+        _process.Exited += (_, _) => StateChanged?.Invoke(false);
+        if (!_process.Start())
+            throw new InvalidOperationException("Windows could not start the server process.");
+        _process.BeginOutputReadLine();
+        _process.BeginErrorReadLine();
+        StateChanged?.Invoke(true);
+        Output?.Invoke("Server process started.");
+    }
+
+    public void SendCommand(string command)
+    {
+        if (!IsRunning || _process is null)
+            throw new InvalidOperationException("No server is running.");
+        _process.StandardInput.WriteLine(command);
+        _process.StandardInput.Flush();
+    }
+
+    public void Stop()
+    {
+        if (!IsRunning || _process is null)
+            return;
+        try
+        {
+            _process.StandardInput.WriteLine("stop");
+            _process.StandardInput.Flush();
+            if (!_process.WaitForExit(15000))
+                Output?.Invoke("Server has not exited yet. Leave the USB connected.");
+        }
+        catch (Exception ex)
+        {
+            Output?.Invoke("Stop request failed: " + ex.Message);
+        }
+    }
+}
