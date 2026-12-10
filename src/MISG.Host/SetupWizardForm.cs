@@ -6,6 +6,8 @@ public sealed class SetupWizardForm : Form
 {
     private readonly ProfileStore _store;
     private readonly ComboBox _edition = new();
+    private readonly ComboBox _javaSoftware = new();
+    private readonly ComboBox _bedrockSoftware = new();
     private readonly TextBox _name = new();
     private readonly TextBox _version = new();
     private readonly TextBox _javaFile = new();
@@ -23,8 +25,8 @@ public sealed class SetupWizardForm : Form
     {
         _store = store;
         Text = "MISG Installation Wizard";
-        Size = new Size(760, 690);
-        MinimumSize = new Size(700, 650);
+        Size = new Size(760, 730);
+        MinimumSize = new Size(700, 690);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = _background;
         ForeColor = Color.White;
@@ -55,7 +57,7 @@ public sealed class SetupWizardForm : Form
         var content = new Panel
         {
             Location = new Point(28, 108),
-            Size = new Size(688, 390),
+            Size = new Size(688, 430),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = _panel,
             Padding = new Padding(20)
@@ -72,6 +74,16 @@ public sealed class SetupWizardForm : Form
         _edition.ForeColor = Color.White;
         _edition.SelectedIndexChanged += (_, _) => { UpdateEditionFields(); UpdateSpaceEstimate(); };
         content.Controls.Add(_edition);
+
+        AddLabel(content, "Java server software", 355, 18);
+        _javaSoftware.DropDownStyle = ComboBoxStyle.DropDownList;
+        _javaSoftware.Items.AddRange(new object[] { "Vanilla", "Paper", "Purpur", "Spigot", "Fabric", "Forge", "NeoForge", "Quilt" });
+        _javaSoftware.SelectedIndex = 0;
+        _javaSoftware.Location = new Point(357, 48);
+        _javaSoftware.Size = new Size(290, 34);
+        _javaSoftware.BackColor = Color.FromArgb(34, 41, 56);
+        _javaSoftware.ForeColor = Color.White;
+        content.Controls.Add(_javaSoftware);
 
         AddLabel(content, "2. Server profile name", 20, 98);
         StyleTextBox(_name, "My Minecraft Server", 22, 128, 300);
@@ -96,18 +108,28 @@ public sealed class SetupWizardForm : Form
         StyleTextBox(_bedrockFile, "Choose bedrock_server.exe", 22, 292, 500);
         _bedrockFile.ReadOnly = true;
         content.Controls.Add(_bedrockFile);
+
+        AddLabel(content, "Bedrock server type", 20, 345);
+        _bedrockSoftware.DropDownStyle = ComboBoxStyle.DropDownList;
+        _bedrockSoftware.Items.AddRange(new object[] { "Official Bedrock Dedicated Server", "PocketMine-MP (plugins)", "PowerNukkitX (plugins)" });
+        _bedrockSoftware.SelectedIndex = 0;
+        _bedrockSoftware.Location = new Point(22, 373);
+        _bedrockSoftware.Size = new Size(500, 32);
+        _bedrockSoftware.BackColor = Color.FromArgb(34, 41, 56);
+        _bedrockSoftware.ForeColor = Color.White;
+        content.Controls.Add(_bedrockSoftware);
         var browseBedrock = MakeButton("Browse", 535, 290, 110, 38);
         browseBedrock.Click += (_, _) => BrowseBedrock();
         content.Controls.Add(browseBedrock);
 
-        AddLabel(content, "Installation destination", 20, 345);
+        AddLabel(content, "Installation destination", 20, 410);
         _driveInfo.Text = "Files will be stored beside MISG.Host.exe.";
         _driveInfo.ForeColor = Color.FromArgb(165, 175, 195);
         _driveInfo.AutoSize = true;
-        _driveInfo.Location = new Point(22, 373);
+        _driveInfo.Location = new Point(22, 438);
         content.Controls.Add(_driveInfo);
 
-        var bottom = new Panel { Location = new Point(28, 515), Size = new Size(688, 115), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
+        var bottom = new Panel { Location = new Point(28, 555), Size = new Size(688, 115), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(bottom);
         _estimate.Text = "Estimated space: calculating...";
         _estimate.AutoSize = true;
@@ -195,6 +217,8 @@ public sealed class SetupWizardForm : Form
         _version.Enabled = showJava;
         _javaFile.Enabled = showJava;
         _bedrockFile.Enabled = showBedrock;
+        _bedrockSoftware.Enabled = showBedrock;
+        _javaSoftware.Enabled = showJava;
         foreach (Control control in Controls)
         {
             if (control is Panel panel && panel.Controls.Count > 0)
@@ -282,6 +306,11 @@ public sealed class SetupWizardForm : Form
             MessageBox.Show(this, "Choose a Java server JAR file.", "Missing Java server", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (wantsBedrock && _bedrockSoftware.SelectedIndex != 0)
+        {
+            MessageBox.Show(this, "This plugin server engine is listed in the software catalog, but its dedicated runtime and plugin installer are not implemented yet. Choose Official Bedrock Dedicated Server for this build.", "Coming in a later update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         if (wantsBedrock && !File.Exists(_bedrockFile.Text))
         {
             MessageBox.Show(this, "Choose bedrock_server.exe from the extracted Bedrock server folder.", "Missing Bedrock server", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -335,6 +364,7 @@ public sealed class SetupWizardForm : Form
                 {
                     Name = choice == 2 ? safeName + " (Java)" : safeName,
                     Edition = "Java",
+                    ServerSoftware = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla",
                     MinecraftVersion = _version.Text.Trim(),
                     JavaMajorVersion = javaMajor
                 };
@@ -351,6 +381,7 @@ public sealed class SetupWizardForm : Form
                 {
                     Name = choice == 2 ? safeName + " (Bedrock)" : safeName,
                     Edition = "Bedrock",
+                    ServerSoftware = _bedrockSoftware.SelectedItem?.ToString() ?? "Official Bedrock Dedicated Server",
                     MinecraftVersion = "Bedrock"
                 };
                 _store.Create(bedrockProfile, _bedrockFile.Text);
