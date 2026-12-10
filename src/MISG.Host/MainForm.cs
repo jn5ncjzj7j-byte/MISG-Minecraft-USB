@@ -5,7 +5,7 @@ namespace MISG.Host;
 public sealed class MainForm : Form
 {
     private readonly ProfileStore _store;
-    private readonly ServerRunner _runner = new();
+    private readonly Dictionary<string, ServerRunner> _runners = new();
     private readonly ListBox _profiles = new();
     private readonly RichTextBox _console = new();
     private readonly Label _status = new();
@@ -29,8 +29,7 @@ public sealed class MainForm : Form
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
         BuildLayout();
-        _runner.Output += AppendConsole;
-        _runner.StateChanged += running => BeginInvoke(new Action(() => UpdateState(running)));
+        _stop.Enabled = false;
         RefreshProfiles();
         AppendConsole("MISG Server Host ready.");
         AppendConsole("Portable data location: " + PortablePaths.Root);
@@ -124,7 +123,7 @@ public sealed class MainForm : Form
         {
             if (string.IsNullOrWhiteSpace(command.Text))
                 return;
-            try { _runner.SendCommand(command.Text); command.Clear(); }
+            try { GetRunner(profile).SendCommand(command.Text); command.Clear(); }
             catch (Exception ex) { MessageBox.Show(ex.Message); }
         };
         actions.Controls.Add(send);
@@ -243,7 +242,9 @@ public sealed class MainForm : Form
     {
         var profile = _profiles.SelectedItem as ServerProfile;
         _selectedName.Text = profile is null ? "No server selected" : profile.Name + "  ·  " + profile.Edition;
-        _start.Enabled = profile is not null && !_runner.IsRunning;
+        var running = profile is not null && IsRunning(profile);
+        _start.Enabled = profile is not null && !running;
+        _stop.Enabled = running;
         _eula.Visible = profile?.Edition == "Java";
     }
 
@@ -257,7 +258,7 @@ public sealed class MainForm : Form
             var directory = _store.GetDirectory(profile);
             if (string.IsNullOrEmpty(directory))
                 throw new DirectoryNotFoundException("The server profile folder could not be found.");
-            _runner.Start(profile, directory, profile.Edition != "Java" || _eula.Checked);
+            GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || _eula.Checked);
         }
         catch (Exception ex)
         {
@@ -267,18 +268,28 @@ public sealed class MainForm : Form
 
     private void StopServer()
     {
-        if (!_runner.IsRunning)
+        var profile = _profiles.SelectedItem as ServerProfile;
+        if (profile is null || !IsRunning(profile))
             return;
         if (MessageBox.Show(this, "Send the stop command to the server?", "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-            _runner.Stop();
+            GetRunner(profile).Stop();
     }
 
-    private void UpdateState(bool running)
+    private bool IsRunning(ServerProfile profile) => _runners.TryGetValue(profile.Id, out var runner) && runner.IsRunning;
+
+    private ServerRunner GetRunner(ServerProfile profile)
     {
-        _status.Text = running ? "●  RUNNING" : "●  OFFLINE";
-        _status.ForeColor = running ? Color.FromArgb(80, 210, 145) : Color.FromArgb(155, 165, 185);
-        _start.Enabled = !running && _profiles.SelectedItem is ServerProfile;
-        _stop.Enabled = running;
+        if (_runners.TryGetValue(profile.Id, out var existing))
+            return existing;
+        var runner = new ServerRunner();
+        runner.Output += line => AppendConsole(profile.Name + ": " + line);
+        runner.StateChanged += running => BeginInvoke(new Action(() =>
+        {
+            if ((_profiles.SelectedItem as ServerProfile)?.Id == profile.Id)
+                UpdateSelection();
+        }));
+        _runners[profile.Id] = runner;
+        return runner;
     }
 
     private void AppendConsole(string line)
