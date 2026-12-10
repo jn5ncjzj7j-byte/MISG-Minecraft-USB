@@ -9,7 +9,7 @@ public sealed class ServerRunner
     public event Action<string>? Output;
     public event Action<bool>? StateChanged;
 
-    public void Start(ServerProfile profile, string directory, bool acceptEula)
+    public void Start(ServerProfile profile, string directory, bool acceptEula, string? javaExecutable = null)
     {
         if (IsRunning)
             throw new InvalidOperationException("A server is already running.");
@@ -36,7 +36,9 @@ public sealed class ServerRunner
 
         if (profile.Edition == "Java")
         {
-            start.FileName = "java";
+            if (string.IsNullOrWhiteSpace(javaExecutable) || !File.Exists(javaExecutable))
+                throw new FileNotFoundException("The portable Java runtime could not be found.", javaExecutable);
+            start.FileName = javaExecutable;
             start.ArgumentList.Add("-Xms1G");
             start.ArgumentList.Add("-Xmx2G");
             start.ArgumentList.Add("-jar");
