@@ -1,0 +1,297 @@
+using System.Drawing;
+
+namespace MISG.Host;
+
+public sealed class MainForm : Form
+{
+    private readonly ProfileStore _store;
+    private readonly ServerRunner _runner = new();
+    private readonly ListBox _profiles = new();
+    private readonly RichTextBox _console = new();
+    private readonly Label _status = new();
+    private readonly Label _selectedName = new();
+    private readonly Button _start = new();
+    private readonly Button _stop = new();
+    private readonly CheckBox _eula = new();
+    private readonly Color _background = Color.FromArgb(14, 17, 24);
+    private readonly Color _panel = Color.FromArgb(23, 28, 39);
+    private readonly Color _accent = Color.FromArgb(105, 92, 255);
+
+    public MainForm()
+    {
+        PortablePaths.Initialize();
+        _store = new ProfileStore(PortablePaths.Root);
+        Text = "MISG Server Host";
+        MinimumSize = new Size(980, 650);
+        Size = new Size(1180, 760);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = _background;
+        ForeColor = Color.White;
+        Font = new Font("Segoe UI", 10);
+        BuildLayout();
+        _runner.Output += AppendConsole;
+        _runner.StateChanged += running => BeginInvoke(new Action(() => UpdateState(running)));
+        RefreshProfiles();
+        AppendConsole("MISG Server Host ready.");
+        AppendConsole("Portable data location: " + PortablePaths.Root);
+    }
+
+    private void BuildLayout()
+    {
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = _background };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Controls.Add(root);
+
+        var sidebar = new Panel { Dock = DockStyle.Fill, BackColor = _panel, Padding = new Padding(18) };
+        root.Controls.Add(sidebar, 0, 0);
+        sidebar.Controls.Add(new Label { Text = "MISG", Font = new Font("Segoe UI", 25, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(18, 22) });
+        sidebar.Controls.Add(new Label { Text = "MINECRAFT SERVER HOST", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(21, 64) });
+
+        var add = MakeButton("+  Add server", _accent, Color.White);
+        add.Location = new Point(18, 112);
+        add.Size = new Size(205, 44);
+        add.Click += (_, _) => AddServer();
+        sidebar.Controls.Add(add);
+        sidebar.Controls.Add(new Label { Text = "YOUR SERVERS", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(20, 184) });
+
+        _profiles.Location = new Point(15, 210);
+        _profiles.Size = new Size(215, 330);
+        _profiles.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        _profiles.BackColor = _panel;
+        _profiles.ForeColor = Color.White;
+        _profiles.BorderStyle = BorderStyle.None;
+        _profiles.Font = new Font("Segoe UI", 10);
+        _profiles.DisplayMember = "Name";
+        _profiles.SelectedIndexChanged += (_, _) => UpdateSelection();
+        sidebar.Controls.Add(_profiles);
+        sidebar.Controls.Add(new Label { Text = "PORTABLE MODE\nData stays beside MISG.Host.exe", ForeColor = Color.FromArgb(155, 165, 185), AutoSize = true, Location = new Point(18, 570), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
+
+        var main = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 24, 28, 20), RowCount = 4, ColumnCount = 1, BackColor = _background };
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+        main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.Controls.Add(main, 1, 0);
+
+        var header = new Panel { Dock = DockStyle.Fill };
+        main.Controls.Add(header, 0, 0);
+        header.Controls.Add(new Label { Text = "Server dashboard", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true, Location = new Point(0, 0) });
+        _status.Text = "●  OFFLINE";
+        _status.ForeColor = Color.FromArgb(155, 165, 185);
+        _status.AutoSize = true;
+        _status.Location = new Point(3, 48);
+        header.Controls.Add(_status);
+
+        var summary = new Panel { Dock = DockStyle.Fill, BackColor = _panel, Padding = new Padding(18) };
+        main.Controls.Add(summary, 0, 1);
+        _selectedName.Text = "Select a server";
+        _selectedName.Font = new Font("Segoe UI", 17, FontStyle.Bold);
+        _selectedName.AutoSize = true;
+        _selectedName.Location = new Point(18, 15);
+        summary.Controls.Add(_selectedName);
+        summary.Controls.Add(new Label { Text = "Import a Java server JAR or Bedrock server executable to get started.", ForeColor = Color.FromArgb(160, 170, 190), AutoSize = true, Location = new Point(20, 55) });
+        _eula.Text = "I agree to the Minecraft EULA for this Java server";
+        _eula.ForeColor = Color.FromArgb(190, 200, 215);
+        _eula.AutoSize = true;
+        _eula.Location = new Point(20, 82);
+        summary.Controls.Add(_eula);
+
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 8, 0, 0) };
+        main.Controls.Add(actions, 0, 2);
+        _start.Text = "▶  Start server";
+        _start.Size = new Size(145, 42);
+        _start.BackColor = _accent;
+        _start.ForeColor = Color.White;
+        _start.FlatStyle = FlatStyle.Flat;
+        _start.FlatAppearance.BorderSize = 0;
+        _start.Click += (_, _) => StartServer();
+        actions.Controls.Add(_start);
+        _stop.Text = "■  Stop";
+        _stop.Size = new Size(110, 42);
+        _stop.BackColor = Color.FromArgb(55, 62, 78);
+        _stop.ForeColor = Color.White;
+        _stop.FlatStyle = FlatStyle.Flat;
+        _stop.FlatAppearance.BorderSize = 0;
+        _stop.Click += (_, _) => StopServer();
+        actions.Controls.Add(_stop);
+
+        var command = new TextBox { Width = 260, Height = 36, BackColor = _panel, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Send server command..." };
+        actions.Controls.Add(command);
+        var send = MakeButton("Send", Color.FromArgb(55, 62, 78), Color.White);
+        send.Size = new Size(75, 36);
+        send.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(command.Text))
+                return;
+            try { _runner.SendCommand(command.Text); command.Clear(); }
+            catch (Exception ex) { MessageBox.Show(ex.Message); }
+        };
+        actions.Controls.Add(send);
+
+        _console.Dock = DockStyle.Fill;
+        _console.BackColor = Color.FromArgb(9, 12, 18);
+        _console.ForeColor = Color.FromArgb(205, 215, 230);
+        _console.BorderStyle = BorderStyle.None;
+        _console.Font = new Font("Consolas", 9.5f);
+        _console.ReadOnly = true;
+        _console.WordWrap = false;
+        main.Controls.Add(_console, 0, 3);
+    }
+
+    private Button MakeButton(string text, Color back, Color fore) => new()
+    {
+        Text = text,
+        BackColor = back,
+        ForeColor = fore,
+        FlatStyle = FlatStyle.Flat,
+        Font = new Font("Segoe UI", 10, FontStyle.Bold),
+        Cursor = Cursors.Hand
+    };
+
+    private void AddServer()
+    {
+        using var chooser = new Form
+        {
+            Text = "Choose Minecraft edition",
+            Size = new Size(520, 310),
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = _background,
+            ForeColor = Color.White,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+        chooser.Controls.Add(new Label { Text = "What do you want to host?", Font = new Font("Segoe UI", 19, FontStyle.Bold), AutoSize = true, Location = new Point(24, 22) });
+        chooser.Controls.Add(new Label { Text = "Choose an edition. Both creates two independent server profiles.", ForeColor = Color.Silver, AutoSize = true, Location = new Point(27, 65) });
+        var java = EditionButton(chooser, "JAVA EDITION", "Import a .jar server file", 27, 112);
+        var bedrock = EditionButton(chooser, "BEDROCK EDITION", "Import bedrock_server.exe", 267, 112);
+        var both = EditionButton(chooser, "BOTH EDITIONS", "Create Java and Bedrock profiles", 27, 190);
+        both.Size = new Size(460, 54);
+        java.Click += (_, _) => { chooser.Close(); ImportEdition("Java"); };
+        bedrock.Click += (_, _) => { chooser.Close(); ImportEdition("Bedrock"); };
+        both.Click += (_, _) => { chooser.Close(); ImportEdition("Java"); ImportEdition("Bedrock"); };
+        chooser.ShowDialog(this);
+    }
+
+    private Button EditionButton(Form parent, string title, string description, int x, int y)
+    {
+        var button = MakeButton(title + Environment.NewLine + description, _panel, Color.White);
+        button.TextAlign = ContentAlignment.MiddleLeft;
+        button.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        button.Location = new Point(x, y);
+        button.Size = new Size(220, 62);
+        button.FlatAppearance.BorderColor = Color.FromArgb(55, 65, 85);
+        parent.Controls.Add(button);
+        return button;
+    }
+
+    private void ImportEdition(string edition)
+    {
+        using var picker = new OpenFileDialog
+        {
+            Title = edition == "Java" ? "Select a Minecraft Java server JAR" : "Select the Bedrock Dedicated Server executable",
+            Filter = edition == "Java" ? "Java server (*.jar)|*.jar|All files (*.*)|*.*" : "Bedrock server (bedrock_server.exe)|bedrock_server.exe|Executable (*.exe)|*.exe",
+            CheckFileExists = true
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK)
+            return;
+        var name = Prompt("Server name", edition + " Server");
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+        try
+        {
+            _store.Create(new ServerProfile { Name = name.Trim(), Edition = edition }, picker.FileName);
+            RefreshProfiles();
+            AppendConsole("Imported " + edition + " server: " + name);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Import failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private string? Prompt(string title, string initial)
+    {
+        using var dialog = new Form { Text = title, Size = new Size(390, 165), StartPosition = FormStartPosition.CenterParent, BackColor = _background, ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        var input = new TextBox { Text = initial, Location = new Point(18, 20), Width = 335, BackColor = _panel, ForeColor = Color.White };
+        var ok = MakeButton("Create", _accent, Color.White);
+        ok.Location = new Point(250, 65);
+        ok.Size = new Size(100, 38);
+        ok.DialogResult = DialogResult.OK;
+        dialog.Controls.Add(input);
+        dialog.Controls.Add(ok);
+        dialog.AcceptButton = ok;
+        return dialog.ShowDialog(this) == DialogResult.OK ? input.Text : null;
+    }
+
+    private void RefreshProfiles()
+    {
+        var selected = _profiles.SelectedItem as ServerProfile;
+        var items = _store.Load();
+        _profiles.Items.Clear();
+        foreach (var item in items)
+            _profiles.Items.Add(item);
+        if (selected is not null)
+            _profiles.SelectedItem = items.FirstOrDefault(p => p.Id == selected.Id);
+        if (_profiles.SelectedIndex < 0 && _profiles.Items.Count > 0)
+            _profiles.SelectedIndex = 0;
+        UpdateSelection();
+    }
+
+    private void UpdateSelection()
+    {
+        var profile = _profiles.SelectedItem as ServerProfile;
+        _selectedName.Text = profile is null ? "No server selected" : profile.Name + "  ·  " + profile.Edition;
+        _start.Enabled = profile is not null && !_runner.IsRunning;
+        _eula.Visible = profile?.Edition == "Java";
+    }
+
+    private void StartServer()
+    {
+        var profile = _profiles.SelectedItem as ServerProfile;
+        if (profile is null)
+            return;
+        try
+        {
+            var directory = _store.GetDirectory(profile);
+            if (string.IsNullOrEmpty(directory))
+                throw new DirectoryNotFoundException("The server profile folder could not be found.");
+            _runner.Start(profile, directory, profile.Edition != "Java" || _eula.Checked);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Could not start server", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void StopServer()
+    {
+        if (!_runner.IsRunning)
+            return;
+        if (MessageBox.Show(this, "Send the stop command to the server?", "Stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            _runner.Stop();
+    }
+
+    private void UpdateState(bool running)
+    {
+        _status.Text = running ? "●  RUNNING" : "●  OFFLINE";
+        _status.ForeColor = running ? Color.FromArgb(80, 210, 145) : Color.FromArgb(155, 165, 185);
+        _start.Enabled = !running && _profiles.SelectedItem is ServerProfile;
+        _stop.Enabled = running;
+    }
+
+    private void AppendConsole(string line)
+    {
+        if (IsDisposed)
+            return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(() => AppendConsole(line)));
+            return;
+        }
+        _console.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line + Environment.NewLine);
+        _console.SelectionStart = _console.TextLength;
+        _console.ScrollToCaret();
+    }
+}
