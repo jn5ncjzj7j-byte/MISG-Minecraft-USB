@@ -4,15 +4,17 @@ A portable Windows application for hosting Minecraft Java Edition, Bedrock Editi
 
 ## Current status
 
-The first development build provides a portable Windows dashboard, edition selection, profile creation, local server-file import, server start/stop controls, live console output, and USB-local configuration storage.
+The development build provides a portable Windows dashboard, edition selection, profile creation, local server-file import, server start/stop controls, live console output, and USB-local configuration storage.
+
+For Java Edition, MISG is designed to download a matching Eclipse Temurin Java runtime and keep it inside the USB drive. The host PC does not need a separate Java installation. Java runtimes are stored in `data/runtimes` and reused by compatible server profiles.
 
 This is an early development build. It does not silently execute when a USB is inserted. Windows requires the user to open the launcher. Keep the USB connected while a server is running.
 
 ## Requirements
 
 - Windows 10 or Windows 11 (x64)
-- .NET 8 Desktop Runtime for framework-dependent builds; the release workflow publishes a self-contained build
-- Java Edition: a compatible Java runtime installed on Windows and a server JAR you are permitted to use
+- Internet connection for the first Java runtime download
+- Java Edition: a server JAR you are permitted to use; MISG downloads the required Java runtime to the USB
 - Bedrock Edition: the official Bedrock Dedicated Server package for Windows
 
 ## Run from source
@@ -30,6 +32,7 @@ MISG-MINECRAFT/
   MISG.Host.exe
   data/
     profiles/
+    runtimes/
     backups/
     logs/
     config/
@@ -37,9 +40,20 @@ MISG-MINECRAFT/
 
 Stop the server and wait for it to exit before ejecting the USB.
 
+## Java runtime compatibility
+
+MISG chooses a Java runtime major version from the Minecraft version entered for the Java profile:
+
+- Minecraft 1.20.5 and newer: Java 21
+- Minecraft 1.18 through 1.20.4: Java 17
+- Minecraft 1.17: Java 16
+- Older versions: Java 8
+
+The runtime is downloaded from the Eclipse Adoptium API for Windows x64. The first download requires internet access. After it is stored on the USB, that runtime can be reused offline on compatible Windows x64 computers.
+
 ## Supported server types
 
-- Java: imports a server JAR and launches it with Java.
+- Java: imports a server JAR and launches it with the USB-local Java runtime.
 - Bedrock: imports the Windows dedicated-server executable and launches it.
 - Both: creates separate Java and Bedrock profiles. They run as separate processes and use separate ports/configurations.
 
@@ -62,7 +76,8 @@ dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-conta
 - [x] Import local server files
 - [x] Start and stop server processes
 - [x] Live console output
-- [ ] Version-aware server downloads from official sources
+- [x] USB-local Java runtime manager
+- [ ] Official version-aware server downloads
 - [ ] Server properties editor
 - [ ] Scheduled and one-click world backups
 - [ ] Resource usage and player status
