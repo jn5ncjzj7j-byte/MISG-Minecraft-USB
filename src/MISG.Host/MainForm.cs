@@ -162,7 +162,9 @@ public sealed class MainForm : Form
         if (wizard.ShowDialog(this) == DialogResult.OK)
         {
             RefreshProfiles();
-            AppendConsole("Installation wizard completed.");
+            AppendConsole("Installation wizard completed. The server has not been started.");
+            using var playit = new PlayitSetupForm();
+            playit.ShowDialog(this);
         }
     }
 
