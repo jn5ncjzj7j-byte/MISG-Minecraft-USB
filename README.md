@@ -4,7 +4,7 @@ A portable Windows application for hosting Minecraft Java Edition, Bedrock Editi
 
 ## Current status
 
-The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard lets users choose Java, Bedrock, or Both, select their server files, enter a profile name and Java Minecraft version, estimate required USB space, check available drive space, copy files to the USB, and install the matching Java runtime. The dashboard then provides server start/stop controls and live console output.
+The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard lets users choose Java, Bedrock, or Both, select a Java server software family, choose a Bedrock server engine, enter a profile name and Minecraft version, estimate required USB space, check available drive space, copy files to the USB, and install the matching Java runtime. The dashboard then provides server start/stop controls and live console output. Server software selection is being added in stages; automatic downloads and installation are not yet available for every listed engine.
 
 For Java Edition, MISG is designed to download a matching Eclipse Temurin Java runtime and keep it inside the USB drive. The host PC does not need a separate Java installation. Java runtimes are stored in `data/runtimes` and reused by compatible server profiles.
 
