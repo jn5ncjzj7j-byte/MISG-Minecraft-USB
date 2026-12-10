@@ -153,39 +153,12 @@ public sealed class MainForm : Form
 
     private void AddServer()
     {
-        using var chooser = new Form
+        using var wizard = new SetupWizardForm(_store);
+        if (wizard.ShowDialog(this) == DialogResult.OK)
         {
-            Text = "Choose Minecraft edition",
-            Size = new Size(520, 310),
-            StartPosition = FormStartPosition.CenterParent,
-            BackColor = _background,
-            ForeColor = Color.White,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false
-        };
-        chooser.Controls.Add(new Label { Text = "What do you want to host?", Font = new Font("Segoe UI", 19, FontStyle.Bold), AutoSize = true, Location = new Point(24, 22) });
-        chooser.Controls.Add(new Label { Text = "Choose an edition. Both creates two independent server profiles.", ForeColor = Color.Silver, AutoSize = true, Location = new Point(27, 65) });
-        var java = EditionButton(chooser, "JAVA EDITION", "Import a .jar server file", 27, 112);
-        var bedrock = EditionButton(chooser, "BEDROCK EDITION", "Import bedrock_server.exe", 267, 112);
-        var both = EditionButton(chooser, "BOTH EDITIONS", "Create Java and Bedrock profiles", 27, 190);
-        both.Size = new Size(460, 54);
-        java.Click += (_, _) => { chooser.Close(); ImportEdition("Java"); };
-        bedrock.Click += (_, _) => { chooser.Close(); ImportEdition("Bedrock"); };
-        both.Click += (_, _) => { chooser.Close(); ImportEdition("Java"); ImportEdition("Bedrock"); };
-        chooser.ShowDialog(this);
-    }
-
-    private Button EditionButton(Form parent, string title, string description, int x, int y)
-    {
-        var button = MakeButton(title + Environment.NewLine + description, _panel, Color.White);
-        button.TextAlign = ContentAlignment.MiddleLeft;
-        button.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-        button.Location = new Point(x, y);
-        button.Size = new Size(220, 62);
-        button.FlatAppearance.BorderColor = Color.FromArgb(55, 65, 85);
-        parent.Controls.Add(button);
-        return button;
+            RefreshProfiles();
+            AppendConsole("Installation wizard completed.");
+        }
     }
 
     private void ImportEdition(string edition)
