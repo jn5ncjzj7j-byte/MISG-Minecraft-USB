@@ -201,9 +201,15 @@ public sealed class MainForm : Form
         var name = Prompt("Server name", edition + " Server");
         if (string.IsNullOrWhiteSpace(name))
             return;
+        var minecraftVersion = edition == "Java" ? Prompt("Minecraft version", "1.21.1") : "Bedrock";
+        if (string.IsNullOrWhiteSpace(minecraftVersion))
+            return;
         try
         {
-            _store.Create(new ServerProfile { Name = name.Trim(), Edition = edition }, picker.FileName);
+            var profile = new ServerProfile { Name = name.Trim(), Edition = edition, MinecraftVersion = minecraftVersion.Trim() };
+            if (edition == "Java")
+                profile.JavaMajorVersion = JavaRuntimeManager.GetRequiredMajor(profile.MinecraftVersion);
+            _store.Create(profile, picker.FileName);
             RefreshProfiles();
             AppendConsole("Imported " + edition + " server: " + name);
         }
@@ -253,7 +259,7 @@ public sealed class MainForm : Form
         _eula.Visible = profile?.Edition == "Java";
     }
 
-    private void StartServer()
+    private async void StartServer()
     {
         var profile = _profiles.SelectedItem as ServerProfile;
         if (profile is null)
@@ -263,11 +269,22 @@ public sealed class MainForm : Form
             var directory = _store.GetDirectory(profile);
             if (string.IsNullOrEmpty(directory))
                 throw new DirectoryNotFoundException("The server profile folder could not be found.");
-            GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || _eula.Checked);
+            _start.Enabled = false;
+            string? javaExecutable = null;
+            if (profile.Edition == "Java")
+            {
+                javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(profile.JavaMajorVersion, AppendConsole);
+            }
+            GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || _eula.Checked, javaExecutable);
+            UpdateSelection();
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Could not start server", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            UpdateSelection();
         }
     }
 
