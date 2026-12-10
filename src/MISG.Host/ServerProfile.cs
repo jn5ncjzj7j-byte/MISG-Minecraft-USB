@@ -8,6 +8,8 @@ public sealed class ServerProfile
     public string Name { get; set; } = "My Server";
     public string Edition { get; set; } = "Java";
     public string Executable { get; set; } = "";
+    public string MinecraftVersion { get; set; } = "1.21.1";
+    public int JavaMajorVersion { get; set; } = 21;
     public string CreatedAt { get; set; } = DateTimeOffset.Now.ToString("O");
 }
 
