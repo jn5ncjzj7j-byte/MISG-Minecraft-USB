@@ -47,10 +47,29 @@ public sealed class ProfileStore
             safeName = profile.Edition + " Server";
         var directory = Path.Combine(_profilesDirectory, safeName + "-" + profile.Id[..6]);
         Directory.CreateDirectory(directory);
-        var destination = Path.Combine(directory, profile.Edition == "Java" ? "server.jar" : "bedrock_server.exe");
-        File.Copy(sourceFile, destination, true);
+        string destination;
+        if (profile.Edition == "Java")
+        {
+            destination = Path.Combine(directory, "server.jar");
+            File.Copy(sourceFile, destination, true);
+        }
+        else
+        {
+            var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceFile))!;
+            CopyDirectory(sourceDirectory, directory);
+            destination = Path.Combine(directory, Path.GetFileName(sourceFile));
+        }
         profile.Executable = Path.GetFileName(destination);
         File.WriteAllText(Path.Combine(directory, "profile.json"), JsonSerializer.Serialize(profile, Options));
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+        foreach (var subdirectory in Directory.EnumerateDirectories(source))
+            CopyDirectory(subdirectory, Path.Combine(destination, Path.GetFileName(subdirectory)));
     }
 
     public string GetDirectory(ServerProfile profile)
