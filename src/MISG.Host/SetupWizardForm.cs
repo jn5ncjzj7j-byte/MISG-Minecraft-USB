@@ -57,7 +57,7 @@ public sealed class SetupWizardForm : Form
         var content = new Panel
         {
             Location = new Point(28, 108),
-            Size = new Size(688, 430),
+            Size = new Size(688, 470),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = _panel,
             Padding = new Padding(20)
@@ -129,7 +129,7 @@ public sealed class SetupWizardForm : Form
         _driveInfo.Location = new Point(22, 438);
         content.Controls.Add(_driveInfo);
 
-        var bottom = new Panel { Location = new Point(28, 555), Size = new Size(688, 115), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
+        var bottom = new Panel { Location = new Point(28, 595), Size = new Size(688, 115), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(bottom);
         _estimate.Text = "Estimated space: calculating...";
         _estimate.AutoSize = true;
