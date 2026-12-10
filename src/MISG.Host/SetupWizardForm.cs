@@ -213,12 +213,38 @@ public sealed class SetupWizardForm : Form
     {
         var choice = _edition.SelectedIndex;
         var showJava = choice is 0 or 2;
-        var showBedrock = choice is 1 or 2;
-        _version.Enabled = showJava;
-        _javaFile.Enabled = showJava;
+        var showBedrock = choice == 1;
+        var crossplay = choice == 2;
+        _version.Visible = showJava;
+        _javaFile.Visible = showJava;
+        _javaSoftware.Visible = showJava;
+        _bedrockFile.Visible = showBedrock;
+        _bedrockSoftware.Visible = showBedrock;
+        foreach (Control control in _bedrockFile.Parent.Controls)
+        {
+            if (control is Label label && (label.Text == "5. Bedrock server executable" || label.Text == "Bedrock server type"))
+                label.Visible = showBedrock;
+            if (control is Label javaLabel && javaLabel.Text == "3. Minecraft version (Java)")
+                javaLabel.Visible = showJava;
+            if (control is Label softwareLabel && softwareLabel.Text == "Java server software")
+                softwareLabel.Text = crossplay ? "Java software for Geyser crossplay" : "Java server software";
+            if (control is Label fileLabel && fileLabel.Text == "4. Java server file (.jar)")
+                fileLabel.Visible = showJava;
+        }
+        var bedrockBrowse = _bedrockFile.Parent.Controls.OfType<Button>().FirstOrDefault(button => button.Text == "Browse" && button.Location.Y > 260);
+        if (bedrockBrowse is not null)
+            bedrockBrowse.Visible = showBedrock;
         _bedrockFile.Enabled = showBedrock;
         _bedrockSoftware.Enabled = showBedrock;
         _javaSoftware.Enabled = showJava;
+        var desiredSoftware = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Purpur", "Spigot", "Fabric", "Forge", "NeoForge", "Quilt" };
+        var selectedSoftware = _javaSoftware.SelectedItem?.ToString();
+        if (_javaSoftware.Items.Count != desiredSoftware.Length || !desiredSoftware.SequenceEqual(_javaSoftware.Items.Cast<string>()))
+        {
+            _javaSoftware.Items.Clear();
+            _javaSoftware.Items.AddRange(desiredSoftware);
+            _javaSoftware.SelectedItem = desiredSoftware.Contains(selectedSoftware) ? selectedSoftware : desiredSoftware[0];
+        }
         foreach (Control control in Controls)
         {
             if (control is Panel panel && panel.Controls.Count > 0)
@@ -295,7 +321,7 @@ public sealed class SetupWizardForm : Form
     {
         var choice = _edition.SelectedIndex;
         var wantsJava = choice is 0 or 2;
-        var wantsBedrock = choice is 1 or 2;
+        var wantsBedrock = choice == 1;
         if (string.IsNullOrWhiteSpace(_name.Text))
         {
             MessageBox.Show(this, "Enter a server profile name.", "Missing information", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -362,11 +388,12 @@ public sealed class SetupWizardForm : Form
                 _status.Text = "Copying Java server files to the USB...";
                 var javaProfile = new ServerProfile
                 {
-                    Name = choice == 2 ? safeName + " (Java)" : safeName,
+                    Name = safeName,
                     Edition = "Java",
                     ServerSoftware = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla",
                     MinecraftVersion = _version.Text.Trim(),
-                    JavaMajorVersion = javaMajor
+                    JavaMajorVersion = javaMajor,
+                    BedrockCrossplayEnabled = choice == 2
                 };
                 _store.Create(javaProfile, _javaFile.Text);
                 _progress.Value = 30;
@@ -390,7 +417,10 @@ public sealed class SetupWizardForm : Form
 
             _status.Text = "Installation completed. Your server profile is ready.";
             DialogResult = DialogResult.OK;
-            MessageBox.Show(this, "Setup completed! Your server is now available in the MISG dashboard.", "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            var completion = choice == 2
+                ? "Java server profile created. Geyser crossplay is selected, but automatic Geyser/Floodgate installation is not available in this build yet."
+                : "Setup completed! Your server is now available in the MISG dashboard.";
+            MessageBox.Show(this, completion, "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }
         catch (Exception ex)
