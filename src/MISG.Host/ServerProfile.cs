@@ -7,6 +7,8 @@ public sealed class ServerProfile
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "My Server";
     public string Edition { get; set; } = "Java";
+    public string ServerSoftware { get; set; } = "Vanilla";
+    public string LoaderVersion { get; set; } = "";
     public string Executable { get; set; } = "";
     public string MinecraftVersion { get; set; } = "1.21.1";
     public int JavaMajorVersion { get; set; } = 21;
