@@ -12,10 +12,41 @@ This is an early development build. It does not silently execute when a USB is i
 
 ## Requirements
 
+### USB drive space
+
+These are planning estimates, not hard limits. Actual usage depends on the Minecraft version, server software, world size, plugins, mods, and backups.
+
+| USB capacity | Recommendation |
+|---|---|
+| 2 GB | Bare minimum for the launcher, one edition, and a small fresh server. Very little room for worlds or backups. |
+| 8 GB | Recommended minimum for normal use with one server and some world data. |
+| 16 GB or more | Best choice if you want Java and Bedrock, multiple server profiles, larger worlds, plugins, or backups. |
+
+Use a USB 3.0 or faster drive for better loading and world-save performance. A quality USB flash drive or portable SSD is preferable to a very slow drive. Leave free space for world growth; worlds and backups can become much larger over time. If you host both editions, allow extra space for each server and its world.
+
+### Host PC specifications
+
+| Component | Minimum for a small server | Recommended |
+|---|---|---|
+| Operating system | Windows 10/11, 64-bit | Windows 11, 64-bit |
+| CPU | Modern 2-core CPU | Modern 4-core CPU or better |
+| RAM | 4 GB system RAM | 8–16 GB system RAM |
+| Storage | USB drive with free space | USB 3.0 or portable SSD |
+| Network | Stable internet or local network | Wired Ethernet connection |
+
+These are general starting points for a small server, not guarantees. More players, view distance, mods, plugins, and world generation need more CPU and memory. Hosting Java and Bedrock at the same time needs additional resources. The PC must stay powered on and connected to the network while people play.
+
+The current Java launcher settings allocate 1 GB minimum and 2 GB maximum heap to the Java server. The operating system and other apps need additional RAM. A PC with only 4 GB total RAM may struggle, so 8 GB or more is strongly recommended.
+
+### Software and setup
+
 - Windows 10 or Windows 11 (x64)
-- Internet connection for the first Java runtime download
+- Internet connection for the first Java runtime download and server-file acquisition
 - Java Edition: a server JAR you are permitted to use; MISG downloads the required Java runtime to the USB
 - Bedrock Edition: the official Bedrock Dedicated Server package for Windows
+- Windows Firewall permission for the server network connection, when prompted
+
+After the required files and Java runtime are on the USB, Java hosting can run without a separate Java installation on the PC. The first download still requires internet access.
 
 ## Run from source
 
