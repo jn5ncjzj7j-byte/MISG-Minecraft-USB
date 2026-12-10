@@ -226,7 +226,7 @@ public sealed class SetupWizardForm : Form
                 label.Visible = showBedrock;
             if (control is Label javaLabel && javaLabel.Text == "3. Minecraft version (Java)")
                 javaLabel.Visible = showJava;
-            if (control is Label softwareLabel && softwareLabel.Text == "Java server software")
+            if (control is Label softwareLabel && softwareLabel.Text.StartsWith("Java "))
                 softwareLabel.Text = crossplay ? "Java software for Geyser crossplay" : "Java server software";
             if (control is Label fileLabel && fileLabel.Text == "4. Java server file (.jar)")
                 fileLabel.Visible = showJava;
@@ -254,6 +254,7 @@ public sealed class SetupWizardForm : Form
                     if (child is Button button && button.Text == "Browse")
                     {
                         var isJavaButton = button.Location.Y < 260;
+                        button.Visible = isJavaButton ? showJava : showBedrock;
                         button.Enabled = isJavaButton ? showJava : showBedrock;
                     }
                 }
