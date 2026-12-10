@@ -4,7 +4,7 @@ A portable Windows application for hosting Minecraft Java Edition, Bedrock Editi
 
 ## Current status
 
-The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard changes its software choices based on the selected edition: Java shows the Java server software catalog; Bedrock shows Bedrock server engines; Both creates one Java server profile and limits the Java software choices to Paper or Fabric for the planned Geyser crossplay setup. It also collects a profile name and Minecraft version, estimates required USB space, checks available drive space, copies server files to the USB, and installs the matching Java runtime. The dashboard provides server start/stop controls and live console output. Automatic downloads and Geyser/Floodgate provisioning are not yet available in this build.
+The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard changes its software choices based on the selected edition: Java shows the Java server software catalog; Bedrock shows Bedrock server engines; Both creates one Java server profile and limits the Java software choices to Paper or Fabric for the planned Geyser crossplay setup. It also collects a profile name and Minecraft version, estimates required USB space, checks available drive space, copies server files to the USB, and installs the matching Java runtime. The dashboard provides server start/stop controls and live console output. After installation, MISG displays an optional Playit onboarding screen with buttons explaining Playit, opening setup instructions, and opening the official download page. Installation never starts the Minecraft server automatically; the user must start it from the dashboard. Playit is a separate third-party service and is not installed or configured automatically by MISG. Automatic downloads and Geyser/Floodgate provisioning are not yet available in this build.
 
 For Java Edition, MISG is designed to download a matching Eclipse Temurin Java runtime and keep it inside the USB drive. The host PC does not need a separate Java installation. Java runtimes are stored in `data/runtimes` and reused by compatible server profiles.
 
@@ -92,7 +92,7 @@ MISG does not bundle Minecraft server binaries. Obtain server software from its 
 
 ## Security and networking
 
-A server may be reachable by other devices on your local network. Only share your address with people you trust. Router port forwarding is not configured automatically. Windows Firewall may ask for permission when a server starts.
+A server may be reachable by other devices on your local network. Only share your address with people you trust. Router port forwarding is not configured automatically. An optional Playit onboarding screen explains how Playit can provide a public connection address without router port forwarding. Playit must be installed and configured separately. Windows Firewall may ask for permission when a server starts.
 
 ## Build
 
