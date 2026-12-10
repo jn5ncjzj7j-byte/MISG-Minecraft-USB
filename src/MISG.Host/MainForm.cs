@@ -33,6 +33,11 @@ public sealed class MainForm : Form
         RefreshProfiles();
         AppendConsole("MISG Server Host ready.");
         AppendConsole("Portable data location: " + PortablePaths.Root);
+        Shown += (_, _) =>
+        {
+            if (_profiles.Items.Count == 0)
+                AddServer();
+        };
     }
 
     private void BuildLayout()
