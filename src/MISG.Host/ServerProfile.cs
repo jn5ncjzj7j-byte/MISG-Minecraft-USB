@@ -80,6 +80,14 @@ public sealed class ProfileStore
             CopyDirectory(subdirectory, Path.Combine(destination, Path.GetFileName(subdirectory)));
     }
 
+    public void Save(ServerProfile profile)
+    {
+        var directory = GetDirectory(profile);
+        if (string.IsNullOrEmpty(directory))
+            throw new DirectoryNotFoundException("The server profile folder could not be found.");
+        File.WriteAllText(Path.Combine(directory, "profile.json"), JsonSerializer.Serialize(profile, Options));
+    }
+
     public string GetDirectory(ServerProfile profile)
     {
         var file = Directory.EnumerateFiles(_profilesDirectory, "profile.json", SearchOption.AllDirectories)
