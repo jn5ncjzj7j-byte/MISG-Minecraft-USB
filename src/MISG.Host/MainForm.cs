@@ -4,7 +4,7 @@ namespace MISG.Host;
 
 public sealed class MainForm : Form
 {
-    private readonly ProfileStore _store;
+    private ProfileStore _store;
     private readonly Dictionary<string, ServerRunner> _runners = new();
     private readonly ListBox _profiles = new();
     private readonly RichTextBox _console = new();
@@ -95,9 +95,10 @@ public sealed class MainForm : Form
         _selectedName.Location = new Point(18, 15);
         summary.Controls.Add(_selectedName);
         summary.Controls.Add(new Label { Text = "Import a Java server JAR or Bedrock server executable to get started.", ForeColor = Color.FromArgb(160, 170, 190), AutoSize = true, Location = new Point(20, 55) });
-        _eula.Text = "I agree to the Minecraft EULA for this Java server";
+        _eula.Text = "Minecraft EULA accepted during setup";
         _eula.ForeColor = Color.FromArgb(190, 200, 215);
         _eula.AutoSize = true;
+        _eula.Enabled = false;
         _eula.Location = new Point(20, 82);
         summary.Controls.Add(_eula);
 
@@ -158,6 +159,8 @@ public sealed class MainForm : Form
 
     private void AddServer()
     {
+        if (!EnsureDestinationSelected())
+            return;
         using var wizard = new SetupWizardForm(_store);
         if (wizard.ShowDialog(this) == DialogResult.OK)
         {
@@ -165,6 +168,43 @@ public sealed class MainForm : Form
             AppendConsole("Installation wizard completed. The server has not been started.");
             using var playit = new PlayitSetupForm();
             playit.ShowDialog(this);
+        }
+    }
+
+    private bool EnsureDestinationSelected()
+    {
+        if (PortablePaths.HasSavedDestination)
+            return true;
+
+        using var picker = new FolderBrowserDialog
+        {
+            Description = "Choose your USB drive or a folder where MISG should store Minecraft servers, worlds, backups, and Java runtimes.",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK)
+            return false;
+
+        var selected = picker.SelectedPath;
+        var root = Path.GetPathRoot(selected);
+        if (root is not null && string.Equals(
+            Path.TrimEndingDirectorySeparator(selected),
+            Path.TrimEndingDirectorySeparator(root),
+            StringComparison.OrdinalIgnoreCase))
+            selected = Path.Combine(selected, "MISG-Minecraft-USB");
+
+        try
+        {
+            PortablePaths.SetRoot(selected);
+            _store = new ProfileStore(PortablePaths.Root);
+            RefreshProfiles();
+            AppendConsole("Storage destination: " + PortablePaths.Root);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Could not use this storage location", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
     }
 
@@ -237,6 +277,7 @@ public sealed class MainForm : Form
         _status.Text = running ? "●  RUNNING" : "●  OFFLINE";
         _status.ForeColor = running ? Color.FromArgb(80, 210, 145) : Color.FromArgb(155, 165, 185);
         _eula.Visible = profile?.Edition == "Java";
+        _eula.Checked = profile?.EulaAccepted == true;
     }
 
     private async void StartServer()
@@ -255,7 +296,7 @@ public sealed class MainForm : Form
             {
                 javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(profile.JavaMajorVersion, AppendConsole);
             }
-            GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || _eula.Checked, javaExecutable);
+            GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || profile.EulaAccepted, javaExecutable);
             UpdateSelection();
         }
         catch (Exception ex)
