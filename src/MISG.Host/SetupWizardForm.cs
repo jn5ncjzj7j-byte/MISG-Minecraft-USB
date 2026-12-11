@@ -7,48 +7,50 @@ public sealed class SetupWizardForm : Form
     private readonly ProfileStore _store;
     private readonly ComboBox _edition = new();
     private readonly ComboBox _javaSoftware = new();
-    private readonly ComboBox _bedrockSoftware = new();
+    private readonly ComboBox _version = new();
     private readonly TextBox _name = new();
-    private readonly TextBox _version = new();
-    private readonly TextBox _javaFile = new();
     private readonly TextBox _bedrockFile = new();
-    private readonly Label _driveInfo = new();
-    private readonly Label _estimate = new();
+    private readonly CheckBox _eula = new();
+    private readonly Label _destination = new();
     private readonly Label _status = new();
     private readonly ProgressBar _progress = new();
     private readonly Button _install = new();
+    private readonly Button _browseBedrock = new();
+    private readonly Label _softwareLabel = new();
+    private readonly Label _versionLabel = new();
+    private readonly Label _bedrockLabel = new();
     private readonly Color _background = Color.FromArgb(14, 17, 24);
     private readonly Color _panel = Color.FromArgb(23, 28, 39);
     private readonly Color _accent = Color.FromArgb(105, 92, 255);
+    private IReadOnlyList<MinecraftRelease> _releases = Array.Empty<MinecraftRelease>();
 
     public SetupWizardForm(ProfileStore store)
     {
         _store = store;
-        Text = "MISG Installation Wizard";
-        Size = new Size(760, 730);
-        MinimumSize = new Size(700, 690);
+        Text = "MISG Minecraft Server Setup";
+        Size = new Size(760, 650);
+        MinimumSize = new Size(700, 610);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = _background;
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
         BuildLayout();
         UpdateEditionFields();
-        UpdateSpaceEstimate();
+        Shown += async (_, _) => await LoadVersionsAsync();
     }
 
     private void BuildLayout()
     {
-        var heading = new Label
+        Controls.Add(new Label
         {
-            Text = "Set up your Minecraft server",
+            Text = "Create your Minecraft server",
             Font = new Font("Segoe UI", 23, FontStyle.Bold),
             AutoSize = true,
             Location = new Point(28, 22)
-        };
-        Controls.Add(heading);
+        });
         Controls.Add(new Label
         {
-            Text = "Choose what to install. MISG keeps server files and Java on this USB drive.",
+            Text = "MISG downloads supported server software and stores everything in your selected USB location.",
             ForeColor = Color.FromArgb(165, 175, 195),
             AutoSize = true,
             Location = new Point(31, 65)
@@ -57,100 +59,75 @@ public sealed class SetupWizardForm : Form
         var content = new Panel
         {
             Location = new Point(28, 108),
-            Size = new Size(688, 470),
+            Size = new Size(688, 400),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            BackColor = _panel,
-            Padding = new Padding(20)
+            BackColor = _panel
         };
         Controls.Add(content);
 
-        AddLabel(content, "1. Minecraft edition", 20, 18);
-        _edition.DropDownStyle = ComboBoxStyle.DropDownList;
+        AddLabel(content, "Minecraft edition", 22, 20);
+        ConfigureCombo(_edition, 22, 50, 300);
         _edition.Items.AddRange(new object[] { "Java Edition", "Bedrock Edition", "Both editions" });
         _edition.SelectedIndex = 0;
-        _edition.Location = new Point(22, 48);
-        _edition.Size = new Size(300, 34);
-        _edition.BackColor = Color.FromArgb(34, 41, 56);
-        _edition.ForeColor = Color.White;
-        _edition.SelectedIndexChanged += (_, _) => { UpdateEditionFields(); UpdateSpaceEstimate(); };
+        _edition.SelectedIndexChanged += (_, _) => UpdateEditionFields();
         content.Controls.Add(_edition);
 
-        AddLabel(content, "Java server software", 355, 18);
-        _javaSoftware.DropDownStyle = ComboBoxStyle.DropDownList;
-        _javaSoftware.Items.AddRange(new object[] { "Vanilla", "Paper", "Purpur", "Spigot", "Fabric", "Forge", "NeoForge", "Quilt" });
+        _softwareLabel = new Label();
+        AddLabel(content, "Server software", 355, 20);
+        ConfigureCombo(_javaSoftware, 357, 50, 290);
+        _javaSoftware.Items.AddRange(new object[] { "Vanilla", "Paper", "Fabric" });
         _javaSoftware.SelectedIndex = 0;
-        _javaSoftware.Location = new Point(357, 48);
-        _javaSoftware.Size = new Size(290, 34);
-        _javaSoftware.BackColor = Color.FromArgb(34, 41, 56);
-        _javaSoftware.ForeColor = Color.White;
         content.Controls.Add(_javaSoftware);
 
-        AddLabel(content, "2. Server profile name", 20, 98);
-        StyleTextBox(_name, "My Minecraft Server", 22, 128, 300);
+        AddLabel(content, "Server name", 22, 105);
+        ConfigureTextBox(_name, "My Minecraft Server", 22, 135, 300);
         _name.Text = "My Minecraft Server";
         content.Controls.Add(_name);
 
-        AddLabel(content, "3. Minecraft version (Java)", 355, 98);
-        StyleTextBox(_version, "1.21.1", 357, 128, 290);
-        _version.Text = "1.21.1";
-        _version.TextChanged += (_, _) => UpdateSpaceEstimate();
+        _versionLabel = new Label();
+        AddLabel(content, "Minecraft version", 355, 105);
+        ConfigureCombo(_version, 357, 135, 290);
+        _version.Enabled = false;
+        _version.Items.Add("Loading official Minecraft versions...");
+        _version.SelectedIndex = 0;
         content.Controls.Add(_version);
 
-        AddLabel(content, "4. Java server file (.jar)", 20, 180);
-        StyleTextBox(_javaFile, "Choose a server JAR file", 22, 210, 500);
-        _javaFile.ReadOnly = true;
-        content.Controls.Add(_javaFile);
-        var browseJava = MakeButton("Browse", 535, 208, 110, 38);
-        browseJava.Click += (_, _) => BrowseJava();
-        content.Controls.Add(browseJava);
-
-        AddLabel(content, "5. Bedrock server executable", 20, 262);
-        StyleTextBox(_bedrockFile, "Choose bedrock_server.exe", 22, 292, 500);
+        _bedrockLabel = new Label();
+        AddLabel(content, "Bedrock server executable", 22, 195);
+        ConfigureTextBox(_bedrockFile, "Select bedrock_server.exe", 22, 225, 500);
         _bedrockFile.ReadOnly = true;
         content.Controls.Add(_bedrockFile);
+        _browseBedrock = MakeButton("Browse", 535, 223, 110, 36, Color.FromArgb(55, 62, 78));
+        _browseBedrock.Click += (_, _) => BrowseBedrock();
+        content.Controls.Add(_browseBedrock);
 
-        AddLabel(content, "Bedrock server type", 20, 345);
-        _bedrockSoftware.DropDownStyle = ComboBoxStyle.DropDownList;
-        _bedrockSoftware.Items.AddRange(new object[] { "Official Bedrock Dedicated Server", "PocketMine-MP (plugins)", "PowerNukkitX (plugins)" });
-        _bedrockSoftware.SelectedIndex = 0;
-        _bedrockSoftware.Location = new Point(22, 373);
-        _bedrockSoftware.Size = new Size(500, 32);
-        _bedrockSoftware.BackColor = Color.FromArgb(34, 41, 56);
-        _bedrockSoftware.ForeColor = Color.White;
-        content.Controls.Add(_bedrockSoftware);
-        var browseBedrock = MakeButton("Browse", 535, 290, 110, 38);
-        browseBedrock.Click += (_, _) => BrowseBedrock();
-        content.Controls.Add(browseBedrock);
+        _eula.Text = "I have read and agree to the Minecraft End User License Agreement.";
+        _eula.ForeColor = Color.FromArgb(210, 220, 235);
+        _eula.AutoSize = true;
+        _eula.Location = new Point(22, 290);
+        _eula.Checked = false;
+        content.Controls.Add(_eula);
 
-        AddLabel(content, "Installation destination", 20, 410);
-        _driveInfo.Text = "Files will be stored beside MISG.Host.exe.";
-        _driveInfo.ForeColor = Color.FromArgb(165, 175, 195);
-        _driveInfo.AutoSize = true;
-        _driveInfo.Location = new Point(22, 438);
-        content.Controls.Add(_driveInfo);
+        _destination.Text = "Storage: " + PortablePaths.Root;
+        _destination.ForeColor = Color.FromArgb(155, 175, 200);
+        _destination.Location = new Point(22, 340);
+        _destination.Size = new Size(630, 36);
+        content.Controls.Add(_destination);
 
-        var bottom = new Panel { Location = new Point(28, 595), Size = new Size(688, 115), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
-        Controls.Add(bottom);
-        _estimate.Text = "Estimated space: calculating...";
-        _estimate.AutoSize = true;
-        _estimate.Location = new Point(0, 0);
-        _estimate.ForeColor = Color.FromArgb(190, 200, 220);
-        bottom.Controls.Add(_estimate);
+        _status.Text = "Loading the official Minecraft version list...";
+        _status.ForeColor = Color.FromArgb(175, 185, 205);
+        _status.AutoSize = true;
+        _status.Location = new Point(28, 526);
+        Controls.Add(_status);
 
-        _progress.Location = new Point(0, 31);
+        _progress.Location = new Point(28, 555);
         _progress.Size = new Size(688, 12);
         _progress.Style = ProgressBarStyle.Continuous;
-        bottom.Controls.Add(_progress);
+        Controls.Add(_progress);
 
-        _status.Text = "Ready to install.";
-        _status.AutoSize = true;
-        _status.Location = new Point(0, 54);
-        _status.ForeColor = Color.FromArgb(165, 175, 195);
-        bottom.Controls.Add(_status);
-
-        _install.Text = "Install to USB";
-        _install.Size = new Size(170, 44);
-        _install.Location = new Point(518, 65);
+        _install.Text = "Download and install";
+        _install.Location = new Point(506, 580);
+        _install.Size = new Size(210, 46);
         _install.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
         _install.BackColor = _accent;
         _install.ForeColor = Color.White;
@@ -158,18 +135,13 @@ public sealed class SetupWizardForm : Form
         _install.FlatAppearance.BorderSize = 0;
         _install.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         _install.Click += async (_, _) => await InstallAsync();
-        bottom.Controls.Add(_install);
+        Controls.Add(_install);
 
-        try
-        {
-            var root = Path.GetPathRoot(PortablePaths.Root);
-            var drive = root is null ? null : new DriveInfo(root);
-            if (drive is { IsReady: true })
-                _driveInfo.Text = $"Destination: {root}   ·   {drive.AvailableFreeSpace / 1024d / 1024 / 1024:0.0} GB free";
-        }
-        catch
-        {
-        }
+        var cancel = MakeButton("Cancel", 28, 580, 120, 46, Color.FromArgb(55, 62, 78));
+        cancel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+        cancel.DialogResult = DialogResult.Cancel;
+        Controls.Add(cancel);
+        CancelButton = cancel;
     }
 
     private void AddLabel(Control parent, string text, int x, int y)
@@ -184,7 +156,16 @@ public sealed class SetupWizardForm : Form
         });
     }
 
-    private void StyleTextBox(TextBox box, string placeholder, int x, int y, int width)
+    private void ConfigureCombo(ComboBox combo, int x, int y, int width)
+    {
+        combo.DropDownStyle = ComboBoxStyle.DropDownList;
+        combo.Location = new Point(x, y);
+        combo.Size = new Size(width, 34);
+        combo.BackColor = Color.FromArgb(34, 41, 56);
+        combo.ForeColor = Color.White;
+    }
+
+    private void ConfigureTextBox(TextBox box, string placeholder, int x, int y, int width)
     {
         box.PlaceholderText = placeholder;
         box.Location = new Point(x, y);
@@ -194,14 +175,14 @@ public sealed class SetupWizardForm : Form
         box.BorderStyle = BorderStyle.FixedSingle;
     }
 
-    private Button MakeButton(string text, int x, int y, int width, int height)
+    private Button MakeButton(string text, int x, int y, int width, int height, Color color)
     {
         return new Button
         {
             Text = text,
             Location = new Point(x, y),
             Size = new Size(width, height),
-            BackColor = Color.FromArgb(55, 62, 78),
+            BackColor = color,
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             FlatAppearance = { BorderSize = 0 },
@@ -215,68 +196,56 @@ public sealed class SetupWizardForm : Form
         var showJava = choice is 0 or 2;
         var showBedrock = choice == 1;
         var crossplay = choice == 2;
-        _version.Visible = showJava;
-        _javaFile.Visible = showJava;
+
         _javaSoftware.Visible = showJava;
+        _version.Visible = showJava;
+        _eula.Visible = showJava;
         _bedrockFile.Visible = showBedrock;
-        _bedrockSoftware.Visible = showBedrock;
-        foreach (Control control in _bedrockFile.Parent.Controls)
-        {
-            if (control is Label label && (label.Text == "5. Bedrock server executable" || label.Text == "Bedrock server type"))
-                label.Visible = showBedrock;
-            if (control is Label javaLabel && javaLabel.Text == "3. Minecraft version (Java)")
-                javaLabel.Visible = showJava;
-            if (control is Label softwareLabel && softwareLabel.Text.StartsWith("Java "))
-            {
-                softwareLabel.Text = crossplay ? "Java software for Geyser crossplay" : "Java server software";
-                softwareLabel.Visible = showJava;
-            }
-            if (control is Label fileLabel && fileLabel.Text == "4. Java server file (.jar)")
-                fileLabel.Visible = showJava;
-        }
-        var bedrockBrowse = _bedrockFile.Parent.Controls.OfType<Button>().FirstOrDefault(button => button.Text == "Browse" && button.Location.Y > 260);
-        if (bedrockBrowse is not null)
-            bedrockBrowse.Visible = showBedrock;
-        _bedrockFile.Enabled = showBedrock;
-        _bedrockSoftware.Enabled = showBedrock;
-        _javaSoftware.Enabled = showJava;
-        var desiredSoftware = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Purpur", "Spigot", "Fabric", "Forge", "NeoForge", "Quilt" };
-        var selectedSoftware = _javaSoftware.SelectedItem?.ToString();
-        if (_javaSoftware.Items.Count != desiredSoftware.Length || !desiredSoftware.SequenceEqual(_javaSoftware.Items.Cast<string>()))
+        _browseBedrock.Visible = showBedrock;
+        _bedrockLabel.Visible = showBedrock;
+        _softwareLabel.Text = crossplay ? "Crossplay software (Geyser-ready)" : "Java server software";
+        _softwareLabel.Visible = showJava;
+        _versionLabel.Visible = showJava;
+
+        var choices = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Fabric" };
+        var current = _javaSoftware.SelectedItem?.ToString();
+        if (!_javaSoftware.Items.Cast<string>().SequenceEqual(choices))
         {
             _javaSoftware.Items.Clear();
-            _javaSoftware.Items.AddRange(desiredSoftware);
-            _javaSoftware.SelectedItem = desiredSoftware.Contains(selectedSoftware) ? selectedSoftware : desiredSoftware[0];
-        }
-        foreach (Control control in Controls)
-        {
-            if (control is Panel panel && panel.Controls.Count > 0)
-            {
-                foreach (Control child in panel.Controls)
-                {
-                    if (child is Button button && button.Text == "Browse")
-                    {
-                        var isJavaButton = button.Location.Y < 260;
-                        button.Visible = isJavaButton ? showJava : showBedrock;
-                        button.Enabled = isJavaButton ? showJava : showBedrock;
-                    }
-                }
-            }
+            _javaSoftware.Items.AddRange(choices);
+            _javaSoftware.SelectedItem = choices.Contains(current) ? current : choices[0];
         }
     }
 
-    private void BrowseJava()
+    private async Task LoadVersionsAsync()
     {
-        using var picker = new OpenFileDialog
+        try
         {
-            Title = "Choose a Minecraft Java server JAR",
-            Filter = "Java server (*.jar)|*.jar|All files (*.*)|*.*",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) == DialogResult.OK)
+            _status.Text = "Getting Minecraft releases from Mojang...";
+            _releases = await MinecraftServerDownloader.GetReleasesAsync();
+            var selected = _version.SelectedItem?.ToString();
+            _version.BeginUpdate();
+            _version.Items.Clear();
+            foreach (var release in _releases)
+                _version.Items.Add(release.Id);
+            _version.EndUpdate();
+            if (_version.Items.Count > 0)
+            {
+                _version.SelectedItem = _version.Items.Contains(selected) ? selected : _version.Items[0];
+                _version.Enabled = true;
+                _status.Text = $"Loaded {_version.Items.Count} official Minecraft releases.";
+            }
+            else
+            {
+                _status.Text = "No Minecraft releases were returned. Check your internet connection.";
+            }
+        }
+        catch (Exception ex)
         {
-            _javaFile.Text = picker.FileName;
-            UpdateSpaceEstimate();
+            _status.Text = "Could not load versions: " + ex.Message;
+            _version.Items.Clear();
+            _version.Items.Add("Version list unavailable");
+            _version.SelectedIndex = 0;
         }
     }
 
@@ -284,156 +253,112 @@ public sealed class SetupWizardForm : Form
     {
         using var picker = new OpenFileDialog
         {
-            Title = "Choose bedrock_server.exe from the extracted Bedrock server folder",
-            Filter = "Bedrock server (bedrock_server.exe)|bedrock_server.exe|Executable (*.exe)|*.exe",
+            Title = "Choose bedrock_server.exe from the extracted official Bedrock server folder",
+            Filter = "Bedrock server (bedrock_server.exe)|bedrock_server.exe",
             CheckFileExists = true
         };
         if (picker.ShowDialog(this) == DialogResult.OK)
-        {
             _bedrockFile.Text = picker.FileName;
-            UpdateSpaceEstimate();
-        }
-    }
-
-    private void UpdateSpaceEstimate()
-    {
-        long bytes = 0;
-        if (File.Exists(_javaFile.Text))
-            bytes += new FileInfo(_javaFile.Text).Length;
-        if (File.Exists(_bedrockFile.Text))
-            bytes += GetDirectorySize(Path.GetDirectoryName(_bedrockFile.Text)!);
-        if (_edition.SelectedIndex is 0 or 2)
-            bytes += 300L * 1024 * 1024;
-        var mb = bytes / 1024d / 1024;
-        _estimate.Text = $"Estimated additional space: {(mb < 1024 ? $"{mb:0} MB" : $"{mb / 1024:0.00} GB")}  ·  includes an approximate Java runtime allowance";
-    }
-
-    private static long GetDirectorySize(string directory)
-    {
-        try
-        {
-            return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-                .Sum(path => new FileInfo(path).Length);
-        }
-        catch
-        {
-            return 0;
-        }
     }
 
     private async Task InstallAsync()
     {
-        var choice = _edition.SelectedIndex;
-        var wantsJava = choice is 0 or 2;
-        var wantsBedrock = choice == 1;
         if (string.IsNullOrWhiteSpace(_name.Text))
         {
-            MessageBox.Show(this, "Enter a server profile name.", "Missing information", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Enter a server name.", "Missing information", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (wantsJava && !File.Exists(_javaFile.Text))
+
+        var choice = _edition.SelectedIndex;
+        var wantsBedrock = choice == 1;
+        if (!wantsBedrock && !_eula.Checked)
         {
-            MessageBox.Show(this, "Choose a Java server JAR file.", "Missing Java server", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Please read and accept the Minecraft EULA before creating this Java server. MISG will then create eula.txt with eula=true for this server.", "EULA acceptance required", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (wantsBedrock && _bedrockSoftware.SelectedIndex != 0)
-        {
-            MessageBox.Show(this, "This plugin server engine is listed in the software catalog, but its dedicated runtime and plugin installer are not implemented yet. Choose Official Bedrock Dedicated Server for this build.", "Coming in a later update", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
+
         if (wantsBedrock && !File.Exists(_bedrockFile.Text))
         {
-            MessageBox.Show(this, "Choose bedrock_server.exe from the extracted Bedrock server folder.", "Missing Bedrock server", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Choose the official Bedrock server executable. Automatic Bedrock downloads are not available in this build yet.", "Bedrock server file required", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        int javaMajor = 0;
-        if (wantsJava)
+        if (!wantsBedrock && (_version.SelectedItem is null || !_releases.Any(item => item.Id == _version.SelectedItem.ToString())))
         {
-            try
-            {
-                javaMajor = JavaRuntimeManager.GetRequiredMajor(_version.Text.Trim());
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, ex.Message, "Invalid Minecraft version", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-        }
-
-        var required = (wantsJava ? 300L * 1024 * 1024 + new FileInfo(_javaFile.Text).Length : 0)
-            + (wantsBedrock ? GetDirectorySize(Path.GetDirectoryName(_bedrockFile.Text)!) : 0);
-        try
-        {
-            var root = Path.GetPathRoot(PortablePaths.Root);
-            if (root is not null)
-            {
-                var drive = new DriveInfo(root);
-                if (drive.IsReady && drive.AvailableFreeSpace < required + 150L * 1024 * 1024)
-                {
-                    MessageBox.Show(this, "There may not be enough free space on this drive. Free up space or use a larger USB drive.", "Not enough USB space", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, "Could not check USB space", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Select a Minecraft release from the official version list.", "Version required", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         _install.Enabled = false;
         _progress.Value = 0;
+        string? downloadedFile = null;
         try
         {
             var safeName = _name.Text.Trim();
-            if (wantsJava)
-            {
-                _status.Text = "Copying Java server files to the USB...";
-                var javaProfile = new ServerProfile
-                {
-                    Name = safeName,
-                    Edition = "Java",
-                    ServerSoftware = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla",
-                    MinecraftVersion = _version.Text.Trim(),
-                    JavaMajorVersion = javaMajor,
-                    BedrockCrossplayEnabled = choice == 2
-                };
-                _store.Create(javaProfile, _javaFile.Text);
-                _progress.Value = 30;
-                await JavaRuntimeManager.EnsureRuntimeAsync(javaMajor, message => SetStatus(message));
-                _progress.Value = wantsBedrock ? 65 : 100;
-            }
-
             if (wantsBedrock)
             {
-                _status.Text = "Copying Bedrock server files to the USB...";
+                SetStatus("Copying Bedrock server files to the selected USB location...");
                 var bedrockProfile = new ServerProfile
                 {
-                    Name = choice == 2 ? safeName + " (Bedrock)" : safeName,
+                    Name = safeName,
                     Edition = "Bedrock",
-                    ServerSoftware = _bedrockSoftware.SelectedItem?.ToString() ?? "Official Bedrock Dedicated Server",
+                    ServerSoftware = "Official Bedrock Dedicated Server",
                     MinecraftVersion = "Bedrock"
                 };
                 _store.Create(bedrockProfile, _bedrockFile.Text);
                 _progress.Value = 100;
             }
+            else
+            {
+                var version = _version.SelectedItem!.ToString()!;
+                var software = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla";
+                var javaMajor = await MinecraftServerDownloader.GetRequiredJavaMajorAsync(version);
+                SetStatus($"Minecraft {version} requires Java {javaMajor}. Preparing the server download...");
+                _progress.Value = 10;
 
-            _status.Text = "Installation completed. Your server profile is ready.";
+                var downloadDirectory = Path.Combine(PortablePaths.Root, "data", "downloads");
+                Directory.CreateDirectory(downloadDirectory);
+                downloadedFile = Path.Combine(downloadDirectory, $"server-{Guid.NewGuid():N}.jar");
+                await MinecraftServerDownloader.DownloadAsync(version, software, downloadedFile, SetStatus);
+                _progress.Value = 55;
+
+                var profile = new ServerProfile
+                {
+                    Name = safeName,
+                    Edition = "Java",
+                    ServerSoftware = software,
+                    MinecraftVersion = version,
+                    JavaMajorVersion = javaMajor,
+                    EulaAccepted = true,
+                    BedrockCrossplayEnabled = choice == 2
+                };
+                SetStatus("Copying server files to your selected USB location...");
+                _store.Create(profile, downloadedFile);
+                _progress.Value = 70;
+
+                await JavaRuntimeManager.EnsureRuntimeAsync(javaMajor, SetStatus);
+                _progress.Value = 100;
+            }
+
+            SetStatus("Installation complete. The server has not been started.");
             DialogResult = DialogResult.OK;
             var completion = choice == 2
-                ? "Java server profile created. Geyser crossplay is selected, but automatic Geyser/Floodgate installation is not available in this build yet."
-                : "Setup completed! Your server is now available in the MISG dashboard.";
+                ? $"Minecraft { _version.SelectedItem } with { _javaSoftware.SelectedItem } was installed. Geyser and Floodgate still need to be installed before Bedrock players can join."
+                : wantsBedrock
+                    ? "The Bedrock server files were copied to your selected USB location."
+                    : $"Minecraft {_version.SelectedItem} with {_javaSoftware.SelectedItem} and the matching Java runtime are installed on your USB.";
             MessageBox.Show(this, completion, "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }
         catch (Exception ex)
         {
-            _status.Text = "Installation failed. Check the error and try again.";
+            SetStatus("Installation failed: " + ex.Message);
             MessageBox.Show(this, ex.Message, "Installation failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
+            if (downloadedFile is not null && File.Exists(downloadedFile))
+                File.Delete(downloadedFile);
             _install.Enabled = true;
         }
     }
