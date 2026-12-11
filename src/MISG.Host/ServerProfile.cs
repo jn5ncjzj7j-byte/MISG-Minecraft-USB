@@ -10,6 +10,7 @@ public sealed class ServerProfile
     public string ServerSoftware { get; set; } = "Vanilla";
     public string LoaderVersion { get; set; } = "";
     public bool BedrockCrossplayEnabled { get; set; }
+    public bool EulaAccepted { get; set; }
     public string Executable { get; set; } = "";
     public string MinecraftVersion { get; set; } = "1.21.1";
     public int JavaMajorVersion { get; set; } = 21;
@@ -57,6 +58,8 @@ public sealed class ProfileStore
         {
             destination = Path.Combine(directory, "server.jar");
             File.Copy(sourceFile, destination, true);
+            if (profile.EulaAccepted)
+                File.WriteAllText(Path.Combine(directory, "eula.txt"), "eula=true" + Environment.NewLine);
         }
         else
         {
