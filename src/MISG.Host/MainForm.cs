@@ -35,6 +35,8 @@ public sealed class MainForm : Form
         AppendConsole("Portable data location: " + PortablePaths.Root);
         Shown += (_, _) =>
         {
+            if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
+                return;
             if (_profiles.Items.Count == 0)
                 AddServer();
         };
