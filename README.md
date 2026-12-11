@@ -4,7 +4,7 @@ A portable Windows application for hosting Minecraft Java Edition, Bedrock Editi
 
 ## Current status
 
-The development build provides a portable Windows dashboard and a graphical installation wizard. The wizard changes its software choices based on the selected edition: Java shows the Java server software catalog; Bedrock shows Bedrock server engines; Both creates one Java server profile and limits the Java software choices to Paper or Fabric for the planned Geyser crossplay setup. It also collects a profile name and Minecraft version, estimates required USB space, checks available drive space, copies server files to the USB, and installs the matching Java runtime. The dashboard provides server start/stop controls and live console output. After installation, MISG displays an optional Playit onboarding screen with buttons explaining Playit, opening setup instructions, and opening the official download page. Installation never starts the Minecraft server automatically; the user must start it from the dashboard. Playit is a separate third-party service and is not installed or configured automatically by MISG. Automatic downloads and Geyser/Floodgate provisioning are not yet available in this build.
+The development build provides a portable Windows dashboard and a graphical installation wizard. On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes; the selected destination is remembered and can be a folder on a USB drive. Java setup loads the official Minecraft release list, downloads the selected Vanilla, Paper, or Fabric server automatically, reads the required Java major version from Mojang version metadata, and downloads the matching portable Java runtime. Both editions currently creates a Java Paper or Fabric profile for the planned Geyser crossplay setup. Bedrock setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic Bedrock downloads are not implemented. The Java setup requires an explicit EULA acceptance and then writes eula=true into that server's eula.txt file. After installation, MISG displays an optional Playit onboarding screen with buttons explaining Playit, opening setup instructions, and opening the official download page. Installation never starts the Minecraft server automatically; the user must start it from the dashboard. Playit is a separate third-party service and is not installed or configured automatically by MISG. Automatic Java server downloads are available for Vanilla, Paper, and Fabric. Geyser/Floodgate provisioning is not yet available in this build.
 
 For Java Edition, MISG is designed to download a matching Eclipse Temurin Java runtime and keep it inside the USB drive. The host PC does not need a separate Java installation. Java runtimes are stored in `data/runtimes` and reused by compatible server profiles.
 
@@ -42,7 +42,7 @@ The current Java launcher settings allocate 1 GB minimum and 2 GB maximum heap t
 
 - Windows 10 or Windows 11 (x64)
 - Internet connection for the first Java runtime download and server-file acquisition
-- Java Edition: a server JAR you are permitted to use; MISG downloads the required Java runtime to the USB
+- Java Edition: MISG downloads supported Vanilla, Paper, or Fabric server files and the matching Java runtime
 - Bedrock Edition: the official Bedrock Dedicated Server package for Windows
 - Windows Firewall permission for the server network connection, when prompted
 
@@ -75,16 +75,13 @@ Stop the server and wait for it to exit before ejecting the USB.
 
 MISG chooses a Java runtime major version from the Minecraft version entered for the Java profile:
 
-- Minecraft 1.20.5 and newer: Java 21
-- Minecraft 1.18 through 1.20.4: Java 17
-- Minecraft 1.17: Java 16
-- Older versions: Java 8
+- MISG reads the required Java major version from each selected release's Mojang version metadata. For example, Minecraft 26.4 uses Java 25; newer releases can change this requirement.
 
 The runtime is downloaded from the Eclipse Adoptium API for Windows x64. The first download requires internet access. After it is stored on the USB, that runtime can be reused offline on compatible Windows x64 computers.
 
 ## Supported server types
 
-- Java: imports a server JAR and launches it with the USB-local Java runtime.
+- Java: downloads Vanilla, Paper, or Fabric server JARs for a selected official release and launches them with the matching USB-local Java runtime.
 - Bedrock: imports the Windows dedicated-server executable and launches it.
 - Both: creates one Java server profile, with Paper or Fabric selected for the intended Geyser-based Bedrock crossplay configuration. This build records the crossplay preference but does not yet download or install Geyser/Floodgate, so crossplay is not ready until that integration is implemented.
 
@@ -104,11 +101,16 @@ dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-conta
 
 - [x] Portable data directory
 - [x] Java / Bedrock / Both selection
-- [x] Import local server files
+- [x] Download Vanilla, Paper, and Fabric Java servers
+- [x] Select and remember USB storage destination
+- [x] Load official Minecraft release versions
+- [x] Read Java runtime requirements from Mojang metadata
+- [x] Record EULA acceptance during setup
 - [x] Start and stop server processes
 - [x] Live console output
 - [x] USB-local Java runtime manager
-- [ ] Geyser and Floodgate installation/configuration for Paper and Fabric crossplay\n- [ ] Official version-aware server downloads
+- [ ] Geyser and Floodgate installation/configuration for Paper and Fabric crossplay\n- [ ] Automatic official Bedrock server downloads
+- [ ] Additional Java server software installers (Purpur, Spigot, Forge, NeoForge, Quilt)
 - [ ] Server properties editor
 - [ ] Scheduled and one-click world backups
 - [ ] Resource usage and player status
