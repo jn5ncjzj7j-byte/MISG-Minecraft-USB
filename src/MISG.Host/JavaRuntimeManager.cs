@@ -39,9 +39,10 @@ public static class JavaRuntimeManager
         if (File.Exists(javaPath))
             return javaPath;
 
-        Directory.CreateDirectory(Path.Combine(PortablePaths.Root, "data", "runtimes"));
+        var runtimesDirectory = Path.Combine(PortablePaths.Root, "data", "runtimes");
+        Directory.CreateDirectory(runtimesDirectory);
         var archivePath = Path.Combine(Path.GetTempPath(), $"misg-temurin-{major}-{Guid.NewGuid():N}.zip");
-        var extractPath = Path.Combine(Path.GetTempPath(), $"misg-temurin-{Guid.NewGuid():N}");
+        var extractPath = Path.Combine(runtimesDirectory, $".misg-java-extract-{Guid.NewGuid():N}");
         var url = $"https://api.adoptium.net/v3/binary/latest/{major}/ga/windows/x64/jre/hotspot/normal/eclipse";
 
         try
