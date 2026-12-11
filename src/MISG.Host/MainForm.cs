@@ -14,6 +14,8 @@ public sealed class MainForm : Form
     private readonly Button _stop = new();
     private readonly TextBox _command = new();
     private readonly Button _sendCommand = new();
+    private readonly Button _modsButton = new();
+    private readonly System.Windows.Forms.Timer _refreshTimer = new();
     private readonly CheckBox _eula = new();
     private readonly Color _background = Color.FromArgb(14, 17, 24);
     private readonly Color _panel = Color.FromArgb(23, 28, 39);
@@ -33,6 +35,10 @@ public sealed class MainForm : Form
         BuildLayout();
         _stop.Enabled = false;
         RefreshProfiles();
+        _refreshTimer.Interval = 2000;
+        _refreshTimer.Tick += (_, _) => RefreshProfiles();
+        _refreshTimer.Start();
+        FormClosed += (_, _) => _refreshTimer.Dispose();
         AppendConsole("MISG Server Host ready.");
         AppendConsole("Portable data location: " + PortablePaths.Root);
         Shown += (_, _) =>
@@ -125,6 +131,14 @@ public sealed class MainForm : Form
         _stop.FlatAppearance.BorderSize = 0;
         _stop.Click += (_, _) => StopServer();
         actions.Controls.Add(_stop);
+        _modsButton.Text = "Mods / Plugins";
+        _modsButton.Size = new Size(145, 42);
+        _modsButton.BackColor = Color.FromArgb(55, 62, 78);
+        _modsButton.ForeColor = Color.White;
+        _modsButton.FlatStyle = FlatStyle.Flat;
+        _modsButton.FlatAppearance.BorderSize = 0;
+        _modsButton.Click += (_, _) => OpenModrinthDownloader();
+        actions.Controls.Add(_modsButton);
 
         _console.Dock = DockStyle.Fill;
         _console.BackColor = Color.FromArgb(9, 12, 18);
@@ -382,6 +396,25 @@ public sealed class MainForm : Form
         }));
         _runners[profile.Id] = runner;
         return runner;
+    }
+
+    private void OpenModrinthDownloader()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+        {
+            MessageBox.Show(this, "Select a server first.", "No server selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (profile.Edition != "Java")
+        {
+            MessageBox.Show(this, "Modrinth downloads are available for Java servers. Bedrock add-on support is not available yet.", "Unsupported server edition", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrEmpty(directory))
+            return;
+        using var dialog = new ModrinthDownloaderForm(profile, directory);
+        dialog.ShowDialog(this);
     }
 
     private void SendServerCommand()
