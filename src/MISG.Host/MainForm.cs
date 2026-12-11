@@ -310,9 +310,19 @@ public sealed class MainForm : Form
     {
         var selected = _profiles.SelectedItem as ServerProfile;
         var items = _store.Load();
+        var current = _profiles.Items.Cast<ServerProfile>().ToList();
+        var unchanged = current.Count == items.Count &&
+            current.Zip(items).All(pair => pair.First.Id == pair.Second.Id && pair.First.Name == pair.Second.Name);
+        if (unchanged)
+        {
+            UpdateSelection();
+            return;
+        }
+        _profiles.BeginUpdate();
         _profiles.Items.Clear();
         foreach (var item in items)
             _profiles.Items.Add(item);
+        _profiles.EndUpdate();
         if (selected is not null)
             _profiles.SelectedItem = items.FirstOrDefault(p => p.Id == selected.Id);
         if (_profiles.SelectedIndex < 0 && _profiles.Items.Count > 0)
