@@ -13,7 +13,7 @@ public static class MinecraftServerDownloader
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("MISG-Minecraft-USB", "1.0"));
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "MISG-Minecraft-USB/1.0 (https://github.com/jn5ncjzj7j-byte/MISG-Minecraft-USB)");
         return client;
     }
 
