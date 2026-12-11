@@ -86,8 +86,24 @@ public static class MinecraftServerDownloader
             await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
             await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                 await input.CopyToAsync(output, cancellationToken);
-            if (new FileInfo(temporary).Length < 1024 * 1024)
-                throw new InvalidDataException("The downloaded server file is unexpectedly small.");
+            var fileInfo = new FileInfo(temporary);
+            if (fileInfo.Length < 64 * 1024)
+            {
+                var preview = await File.ReadAllTextAsync(temporary, cancellationToken);
+                preview = preview.Length > 240 ? preview[..240] : preview;
+                throw new InvalidDataException($"The server download was only {fileInfo.Length:N0} bytes. The download source may have returned an error page instead of a JAR. Response type: {response.Content.Headers.ContentType?.MediaType ?? "unknown"}. Details: {preview}");
+            }
+
+            await using (var validation = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var signature = new byte[4];
+                var read = await validation.ReadAsync(signature, cancellationToken);
+                if (read < 4 || signature[0] != 0x50 || signature[1] != 0x4B ||
+                    !((signature[2] == 0x03 && signature[3] == 0x04) ||
+                      (signature[2] == 0x05 && signature[3] == 0x06) ||
+                      (signature[2] == 0x07 && signature[3] == 0x08)))
+                    throw new InvalidDataException($"The downloaded file is not a valid Java server JAR. Received {fileInfo.Length:N0} bytes with content type {response.Content.Headers.ContentType?.MediaType ?? "unknown"}.");
+            }
             File.Move(temporary, destination, true);
             progress?.Invoke($"Downloaded {software} for Minecraft {version}. Java {javaMajor} is required.");
             return destination;
