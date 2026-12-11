@@ -10,14 +10,17 @@ public static class JavaRuntimeManager
     public static int GetRequiredMajor(string minecraftVersion)
     {
         var parts = minecraftVersion.Split('.');
-        if (parts.Length < 2 || !int.TryParse(parts[1], out var minor))
-            throw new InvalidOperationException("Enter a valid Minecraft version, such as 1.21.4.");
+        if (parts.Length < 2 || !int.TryParse(parts[0], out var major) || !int.TryParse(parts[1], out var minor))
+            throw new InvalidOperationException("Select a valid Minecraft release.");
+
+        if (major >= 26)
+            return 25;
+        if (major != 1)
+            throw new InvalidOperationException("The Java requirement for this Minecraft version is not known.");
 
         if (minor >= 20)
         {
-            if (minor > 20)
-                return 21;
-            if (parts.Length > 2 && int.TryParse(parts[2], out var patch) && patch >= 5)
+            if (minor > 20 || (parts.Length > 2 && int.TryParse(parts[2], out var patch) && patch >= 5))
                 return 21;
             return 17;
         }
@@ -52,7 +55,7 @@ public static class JavaRuntimeManager
                 await input.CopyToAsync(output);
             }
 
-            progress?.Invoke("Extracting Java runtime to the USB...");
+            progress?.Invoke("Extracting Java runtime to the selected drive...");
             ZipFile.ExtractToDirectory(archivePath, extractPath);
             var extractedJava = Directory.GetFiles(extractPath, "java.exe", SearchOption.AllDirectories)
                 .FirstOrDefault(path => string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "bin", StringComparison.OrdinalIgnoreCase));
@@ -68,7 +71,7 @@ public static class JavaRuntimeManager
             if (!File.Exists(javaPath))
                 throw new InvalidDataException("Java runtime installation did not complete.");
 
-            progress?.Invoke($"Java {major} is ready on the USB.");
+            progress?.Invoke($"Java {major} is ready.");
             return javaPath;
         }
         finally
