@@ -15,7 +15,7 @@ public sealed class SetupWizardForm : Form
     private readonly Label _status = new();
     private readonly ProgressBar _progress = new();
     private readonly Button _install = new();
-    private readonly Button _browseBedrock = new();
+    private Button _browseBedrock = new();
     private readonly Label _softwareLabel = new();
     private readonly Label _versionLabel = new();
     private readonly Label _bedrockLabel = new();
