@@ -72,8 +72,12 @@ public sealed class SetupWizardForm : Form
         _edition.SelectedIndexChanged += (_, _) => UpdateEditionFields();
         content.Controls.Add(_edition);
 
-        _softwareLabel = new Label();
-        AddLabel(content, "Server software", 355, 20);
+        _softwareLabel.Text = "Server software";
+        _softwareLabel.AutoSize = true;
+        _softwareLabel.Location = new Point(355, 20);
+        _softwareLabel.ForeColor = Color.FromArgb(205, 215, 230);
+        _softwareLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        content.Controls.Add(_softwareLabel);
         ConfigureCombo(_javaSoftware, 357, 50, 290);
         _javaSoftware.Items.AddRange(new object[] { "Vanilla", "Paper", "Fabric" });
         _javaSoftware.SelectedIndex = 0;
@@ -84,16 +88,24 @@ public sealed class SetupWizardForm : Form
         _name.Text = "My Minecraft Server";
         content.Controls.Add(_name);
 
-        _versionLabel = new Label();
-        AddLabel(content, "Minecraft version", 355, 105);
+        _versionLabel.Text = "Minecraft version";
+        _versionLabel.AutoSize = true;
+        _versionLabel.Location = new Point(355, 105);
+        _versionLabel.ForeColor = Color.FromArgb(205, 215, 230);
+        _versionLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        content.Controls.Add(_versionLabel);
         ConfigureCombo(_version, 357, 135, 290);
         _version.Enabled = false;
         _version.Items.Add("Loading official Minecraft versions...");
         _version.SelectedIndex = 0;
         content.Controls.Add(_version);
 
-        _bedrockLabel = new Label();
-        AddLabel(content, "Bedrock server executable", 22, 195);
+        _bedrockLabel.Text = "Bedrock server executable";
+        _bedrockLabel.AutoSize = true;
+        _bedrockLabel.Location = new Point(22, 195);
+        _bedrockLabel.ForeColor = Color.FromArgb(205, 215, 230);
+        _bedrockLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        content.Controls.Add(_bedrockLabel);
         ConfigureTextBox(_bedrockFile, "Select bedrock_server.exe", 22, 225, 500);
         _bedrockFile.ReadOnly = true;
         content.Controls.Add(_bedrockFile);
