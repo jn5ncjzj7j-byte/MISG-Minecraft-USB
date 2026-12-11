@@ -410,6 +410,12 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "Modrinth downloads are available for Java servers. Bedrock add-on support is not available yet.", "Unsupported server edition", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (!profile.ServerSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this, "Choose a Fabric server for mods or a Paper server for plugins. Vanilla does not load these add-ons.", "Unsupported server software", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         var directory = _store.GetDirectory(profile);
         if (string.IsNullOrEmpty(directory))
             return;
