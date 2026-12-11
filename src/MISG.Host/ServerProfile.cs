@@ -88,6 +88,38 @@ public sealed class ProfileStore
         File.WriteAllText(Path.Combine(directory, "profile.json"), JsonSerializer.Serialize(profile, Options));
     }
 
+    public void Duplicate(ServerProfile source, string name)
+    {
+        var sourceDirectory = GetDirectory(source);
+        if (string.IsNullOrEmpty(sourceDirectory) || !Directory.Exists(sourceDirectory))
+            throw new DirectoryNotFoundException("The source server folder could not be found.");
+
+        var duplicate = JsonSerializer.Deserialize<ServerProfile>(JsonSerializer.Serialize(source, Options))
+            ?? throw new InvalidOperationException("Could not copy the server profile.");
+        duplicate.Id = Guid.NewGuid().ToString("N");
+        duplicate.Name = name;
+        duplicate.CreatedAt = DateTimeOffset.Now.ToString("O");
+
+        var safeName = string.Concat(name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+        if (string.IsNullOrWhiteSpace(safeName))
+            safeName = "Server Copy";
+        var destination = Path.Combine(_profilesDirectory, safeName + "-" + duplicate.Id[..6]);
+        CopyDirectory(sourceDirectory, destination);
+        File.WriteAllText(Path.Combine(destination, "profile.json"), JsonSerializer.Serialize(duplicate, Options));
+    }
+
+    public void Delete(ServerProfile profile)
+    {
+        var directory = GetDirectory(profile);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            throw new DirectoryNotFoundException("The server folder could not be found.");
+        var fullRoot = Path.GetFullPath(_profilesDirectory) + Path.DirectorySeparatorChar;
+        var fullDirectory = Path.GetFullPath(directory);
+        if (!fullDirectory.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The selected folder is outside the MISG profiles directory.");
+        Directory.Delete(fullDirectory, true);
+    }
+
     public string GetDirectory(ServerProfile profile)
     {
         var file = Directory.EnumerateFiles(_profilesDirectory, "profile.json", SearchOption.AllDirectories)
