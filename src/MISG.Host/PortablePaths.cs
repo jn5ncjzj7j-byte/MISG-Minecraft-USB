@@ -8,7 +8,14 @@ public static class PortablePaths
 
     public static string Root => Path.GetFullPath(_root);
 
-    public static bool HasSavedDestination => File.Exists(SettingsFile);
+    public static bool HasSavedDestination
+    {
+        get
+        {
+            try { return File.Exists(SettingsFile) && Directory.Exists(File.ReadAllText(SettingsFile).Trim()); }
+            catch { return false; }
+        }
+    }
 
     public static void Initialize()
     {
