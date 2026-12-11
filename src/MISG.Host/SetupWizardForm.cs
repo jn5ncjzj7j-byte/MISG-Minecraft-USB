@@ -23,6 +23,8 @@ public sealed class SetupWizardForm : Form
     private readonly Color _panel = Color.FromArgb(23, 28, 39);
     private readonly Color _accent = Color.FromArgb(105, 92, 255);
     private IReadOnlyList<MinecraftRelease> _releases = Array.Empty<MinecraftRelease>();
+    private bool _nameEdited;
+    private bool _updatingName;
 
     public SetupWizardForm(ProfileStore store)
     {
@@ -72,7 +74,7 @@ public sealed class SetupWizardForm : Form
         _edition.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _edition.Items.AddRange(new object[] { "Java Edition", "Bedrock Edition", "Both editions" });
         _edition.SelectedIndex = 0;
-        _edition.SelectedIndexChanged += (_, _) => UpdateEditionFields();
+        _edition.SelectedIndexChanged += (_, _) => { UpdateEditionFields(); UpdateSuggestedName(); };
         content.Controls.Add(_edition);
 
         _softwareLabel.Text = "Server software";
@@ -85,12 +87,14 @@ public sealed class SetupWizardForm : Form
         _javaSoftware.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _javaSoftware.Items.AddRange(new object[] { "Vanilla", "Paper", "Fabric" });
         _javaSoftware.SelectedIndex = 0;
+        _javaSoftware.SelectedIndexChanged += (_, _) => UpdateSuggestedName();
         content.Controls.Add(_javaSoftware);
 
         AddLabel(content, "Server name", 22, 105);
         ConfigureTextBox(_name, "My Minecraft Server", 22, 135, 300);
         _name.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        _name.Text = "My Minecraft Server";
+        _name.Text = "Minecraft Server";
+        _name.TextChanged += (_, _) => { if (!_updatingName) _nameEdited = true; };
         content.Controls.Add(_name);
 
         _versionLabel.Text = "Minecraft version";
@@ -102,6 +106,7 @@ public sealed class SetupWizardForm : Form
         ConfigureCombo(_version, 357, 135, 290);
         _version.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _version.Enabled = false;
+        _version.SelectedIndexChanged += (_, _) => UpdateSuggestedName();
         _version.Items.Add("Loading official Minecraft versions...");
         _version.SelectedIndex = 0;
         content.Controls.Add(_version);
@@ -259,6 +264,19 @@ public sealed class SetupWizardForm : Form
         }
     }
 
+    private void UpdateSuggestedName()
+    {
+        if (_nameEdited)
+            return;
+        var edition = _edition.SelectedIndex == 1 ? "Bedrock" : "Minecraft";
+        var version = _edition.SelectedIndex == 1 ? "" : " " + (_version.SelectedItem?.ToString() ?? "");
+        var software = _edition.SelectedIndex == 1 ? "" : " " + (_javaSoftware.SelectedItem?.ToString() ?? "Vanilla");
+        var suggested = (edition + version + software).Trim();
+        _updatingName = true;
+        _name.Text = suggested;
+        _updatingName = false;
+    }
+
     private async Task LoadVersionsAsync()
     {
         try
@@ -276,6 +294,7 @@ public sealed class SetupWizardForm : Form
                 _version.SelectedItem = _version.Items.Contains(selected) ? selected : _version.Items[0];
                 _version.Enabled = true;
                 _status.Text = $"Loaded {_version.Items.Count} official Minecraft releases.";
+                UpdateSuggestedName();
             }
             else
             {
