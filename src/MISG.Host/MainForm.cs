@@ -12,6 +12,8 @@ public sealed class MainForm : Form
     private readonly Label _selectedName = new();
     private readonly Button _start = new();
     private readonly Button _stop = new();
+    private readonly TextBox _command = new();
+    private readonly Button _sendCommand = new();
     private readonly CheckBox _eula = new();
     private readonly Color _background = Color.FromArgb(14, 17, 24);
     private readonly Color _panel = Color.FromArgb(23, 28, 39);
@@ -73,11 +75,12 @@ public sealed class MainForm : Form
         sidebar.Controls.Add(_profiles);
         sidebar.Controls.Add(new Label { Text = "PORTABLE MODE\nServer files stay in your selected USB folder", ForeColor = Color.FromArgb(155, 165, 185), AutoSize = true, Location = new Point(18, 570), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
 
-        var main = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 24, 28, 20), RowCount = 4, ColumnCount = 1, BackColor = _background };
+        var main = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 24, 28, 20), RowCount = 5, ColumnCount = 1, BackColor = _background };
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
         main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
         root.Controls.Add(main, 1, 0);
 
         var header = new Panel { Dock = DockStyle.Fill };
@@ -123,22 +126,6 @@ public sealed class MainForm : Form
         _stop.Click += (_, _) => StopServer();
         actions.Controls.Add(_stop);
 
-        var command = new TextBox { Width = 260, Height = 36, BackColor = _panel, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Send server command..." };
-        actions.Controls.Add(command);
-        var send = MakeButton("Send", Color.FromArgb(55, 62, 78), Color.White);
-        send.Size = new Size(75, 36);
-        send.Click += (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(command.Text))
-                return;
-            var profile = _profiles.SelectedItem as ServerProfile;
-            if (profile is null)
-                return;
-            try { GetRunner(profile).SendCommand(command.Text); command.Clear(); }
-            catch (Exception ex) { MessageBox.Show(ex.Message); }
-        };
-        actions.Controls.Add(send);
-
         _console.Dock = DockStyle.Fill;
         _console.BackColor = Color.FromArgb(9, 12, 18);
         _console.ForeColor = Color.FromArgb(205, 215, 230);
@@ -147,6 +134,56 @@ public sealed class MainForm : Form
         _console.ReadOnly = true;
         _console.WordWrap = false;
         main.Controls.Add(_console, 0, 3);
+
+        var commandBar = new Panel { Dock = DockStyle.Fill, BackColor = _panel, Padding = new Padding(10, 8, 10, 8) };
+        _command.Dock = DockStyle.Fill;
+        _command.BackColor = Color.FromArgb(34, 41, 56);
+        _command.ForeColor = Color.White;
+        _command.BorderStyle = BorderStyle.FixedSingle;
+        _command.PlaceholderText = "Type a server command...";
+        _command.Enabled = false;
+        _command.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                SendServerCommand();
+            }
+        };
+        commandBar.Controls.Add(_command);
+        _sendCommand.Text = "Send";
+        _sendCommand.Dock = DockStyle.Right;
+        _sendCommand.Width = 90;
+        _sendCommand.BackColor = _accent;
+        _sendCommand.ForeColor = Color.White;
+        _sendCommand.FlatStyle = FlatStyle.Flat;
+        _sendCommand.FlatAppearance.BorderSize = 0;
+        _sendCommand.Enabled = false;
+        _sendCommand.Click += (_, _) => SendServerCommand();
+        commandBar.Controls.Add(_sendCommand);
+        main.Controls.Add(commandBar, 0, 4);
+
+        var serverMenu = new ContextMenuStrip();
+        serverMenu.Items.Add("Rename", null, (_, _) => RenameSelectedServer());
+        serverMenu.Items.Add("Duplicate", null, (_, _) => DuplicateSelectedServer());
+        serverMenu.Items.Add("Open server folder", null, (_, _) => OpenSelectedServerFolder());
+        serverMenu.Items.Add("Copy server name", null, (_, _) =>
+        {
+            if (_profiles.SelectedItem is ServerProfile selected)
+                Clipboard.SetText(selected.Name);
+        });
+        serverMenu.Items.Add(new ToolStripSeparator());
+        serverMenu.Items.Add("Delete", null, (_, _) => DeleteSelectedServer());
+        _profiles.ContextMenuStrip = serverMenu;
+        _profiles.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right)
+            {
+                var index = _profiles.IndexFromPoint(e.Location);
+                if (index >= 0)
+                    _profiles.SelectedIndex = index;
+            }
+        };
     }
 
     private Button MakeButton(string text, Color back, Color fore) => new()
@@ -280,6 +317,8 @@ public sealed class MainForm : Form
         _status.ForeColor = running ? Color.FromArgb(80, 210, 145) : Color.FromArgb(155, 165, 185);
         _eula.Visible = profile?.Edition == "Java";
         _eula.Checked = profile?.EulaAccepted == true;
+        _command.Enabled = running;
+        _sendCommand.Enabled = running;
     }
 
     private async void StartServer()
@@ -343,6 +382,103 @@ public sealed class MainForm : Form
         }));
         _runners[profile.Id] = runner;
         return runner;
+    }
+
+    private void SendServerCommand()
+    {
+        var profile = _profiles.SelectedItem as ServerProfile;
+        var command = _command.Text.Trim();
+        if (profile is null || command.Length == 0)
+            return;
+        try
+        {
+            GetRunner(profile).SendCommand(command);
+            AppendConsole("> " + command);
+            _command.Clear();
+        }
+        catch (Exception ex)
+        {
+            AppendConsole("Command failed: " + ex.Message);
+        }
+    }
+
+    private void RenameSelectedServer()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        var name = Prompt("Rename server", profile.Name);
+        if (string.IsNullOrWhiteSpace(name) || name.Trim() == profile.Name)
+            return;
+        try
+        {
+            profile.Name = name.Trim();
+            _store.Save(profile);
+            RefreshProfiles();
+            AppendConsole("Renamed server to " + profile.Name + ".");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Rename failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void DuplicateSelectedServer()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before duplicating it.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var name = Prompt("Duplicate server", profile.Name + " Copy");
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+        try
+        {
+            _store.Duplicate(profile, name.Trim());
+            RefreshProfiles();
+            AppendConsole("Duplicated server as " + name.Trim() + ".");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Duplicate failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void OpenSelectedServerFolder()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            return;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = directory, UseShellExecute = true });
+    }
+
+    private void DeleteSelectedServer()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before deleting it.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        var answer = MessageBox.Show(this, $"Delete '{profile.Name}' and all files in its server folder? This cannot be undone.", "Delete server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        if (answer != DialogResult.Yes)
+            return;
+        try
+        {
+            _store.Delete(profile);
+            _runners.Remove(profile.Id);
+            RefreshProfiles();
+            AppendConsole("Deleted server " + profile.Name + ".");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Delete failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void AppendConsole(string line)
