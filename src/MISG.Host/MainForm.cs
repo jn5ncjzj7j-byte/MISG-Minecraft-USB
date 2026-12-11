@@ -69,7 +69,7 @@ public sealed class MainForm : Form
         _profiles.DisplayMember = "Name";
         _profiles.SelectedIndexChanged += (_, _) => UpdateSelection();
         sidebar.Controls.Add(_profiles);
-        sidebar.Controls.Add(new Label { Text = "PORTABLE MODE\nData stays beside MISG.Host.exe", ForeColor = Color.FromArgb(155, 165, 185), AutoSize = true, Location = new Point(18, 570), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
+        sidebar.Controls.Add(new Label { Text = "PORTABLE MODE\nServer files stay in your selected USB folder", ForeColor = Color.FromArgb(155, 165, 185), AutoSize = true, Location = new Point(18, 570), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
 
         var main = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 24, 28, 20), RowCount = 4, ColumnCount = 1, BackColor = _background };
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
@@ -94,7 +94,7 @@ public sealed class MainForm : Form
         _selectedName.AutoSize = true;
         _selectedName.Location = new Point(18, 15);
         summary.Controls.Add(_selectedName);
-        summary.Controls.Add(new Label { Text = "Import a Java server JAR or Bedrock server executable to get started.", ForeColor = Color.FromArgb(160, 170, 190), AutoSize = true, Location = new Point(20, 55) });
+        summary.Controls.Add(new Label { Text = "Create a server with the automatic downloader or import a Bedrock server.", ForeColor = Color.FromArgb(160, 170, 190), AutoSize = true, Location = new Point(20, 55) });
         _eula.Text = "Minecraft EULA accepted during setup";
         _eula.ForeColor = Color.FromArgb(190, 200, 215);
         _eula.AutoSize = true;
