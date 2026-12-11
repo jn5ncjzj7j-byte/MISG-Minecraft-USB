@@ -18,8 +18,8 @@ public sealed class ServerRunner
         if (!File.Exists(executablePath))
             throw new FileNotFoundException("The server file could not be found.", executablePath);
 
-        if (profile.Edition == "Java" && !acceptEula)
-            throw new InvalidOperationException("Confirm the Minecraft EULA before starting this Java server.");
+        if (profile.Edition == "Java" && (!acceptEula || !profile.EulaAccepted))
+            throw new InvalidOperationException("Accept the Minecraft EULA in the setup wizard before starting this server.");
 
         if (profile.Edition == "Java")
             File.WriteAllText(Path.Combine(directory, "eula.txt"), "eula=true" + Environment.NewLine);
