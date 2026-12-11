@@ -29,7 +29,8 @@ public sealed class SetupWizardForm : Form
         _store = store;
         Text = "MISG Minecraft Server Setup";
         Size = new Size(760, 650);
-        MinimumSize = new Size(700, 610);
+        MinimumSize = new Size(640, 590);
+        AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterParent;
         BackColor = _background;
         ForeColor = Color.White;
@@ -60,13 +61,14 @@ public sealed class SetupWizardForm : Form
         {
             Location = new Point(28, 108),
             Size = new Size(688, 400),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = _panel
         };
         Controls.Add(content);
 
         AddLabel(content, "Minecraft edition", 22, 20);
         ConfigureCombo(_edition, 22, 50, 300);
+        _edition.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _edition.Items.AddRange(new object[] { "Java Edition", "Bedrock Edition", "Both editions" });
         _edition.SelectedIndex = 0;
         _edition.SelectedIndexChanged += (_, _) => UpdateEditionFields();
@@ -79,12 +81,14 @@ public sealed class SetupWizardForm : Form
         _softwareLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
         content.Controls.Add(_softwareLabel);
         ConfigureCombo(_javaSoftware, 357, 50, 290);
+        _javaSoftware.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _javaSoftware.Items.AddRange(new object[] { "Vanilla", "Paper", "Fabric" });
         _javaSoftware.SelectedIndex = 0;
         content.Controls.Add(_javaSoftware);
 
         AddLabel(content, "Server name", 22, 105);
         ConfigureTextBox(_name, "My Minecraft Server", 22, 135, 300);
+        _name.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _name.Text = "My Minecraft Server";
         content.Controls.Add(_name);
 
@@ -95,6 +99,7 @@ public sealed class SetupWizardForm : Form
         _versionLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
         content.Controls.Add(_versionLabel);
         ConfigureCombo(_version, 357, 135, 290);
+        _version.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _version.Enabled = false;
         _version.Items.Add("Loading official Minecraft versions...");
         _version.SelectedIndex = 0;
@@ -107,9 +112,11 @@ public sealed class SetupWizardForm : Form
         _bedrockLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
         content.Controls.Add(_bedrockLabel);
         ConfigureTextBox(_bedrockFile, "Select bedrock_server.exe", 22, 225, 500);
+        _bedrockFile.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _bedrockFile.ReadOnly = true;
         content.Controls.Add(_bedrockFile);
         _browseBedrock = MakeButton("Browse", 535, 223, 110, 36, Color.FromArgb(55, 62, 78));
+        _browseBedrock.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _browseBedrock.Click += (_, _) => BrowseBedrock();
         content.Controls.Add(_browseBedrock);
 
@@ -117,6 +124,7 @@ public sealed class SetupWizardForm : Form
         _eula.ForeColor = Color.FromArgb(210, 220, 235);
         _eula.AutoSize = true;
         _eula.Location = new Point(22, 290);
+        _eula.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _eula.Checked = false;
         content.Controls.Add(_eula);
 
@@ -124,16 +132,19 @@ public sealed class SetupWizardForm : Form
         _destination.ForeColor = Color.FromArgb(155, 175, 200);
         _destination.Location = new Point(22, 340);
         _destination.Size = new Size(630, 36);
+        _destination.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         content.Controls.Add(_destination);
 
         _status.Text = "Loading the official Minecraft version list...";
         _status.ForeColor = Color.FromArgb(175, 185, 205);
         _status.AutoSize = true;
         _status.Location = new Point(28, 526);
+        _status.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         Controls.Add(_status);
 
         _progress.Location = new Point(28, 555);
         _progress.Size = new Size(688, 12);
+        _progress.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _progress.Style = ProgressBarStyle.Continuous;
         Controls.Add(_progress);
 
