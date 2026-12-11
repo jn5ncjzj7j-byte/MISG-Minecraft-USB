@@ -16,6 +16,9 @@ public sealed class ModrinthDownloaderForm : Form
     private readonly Label _status = new();
     private readonly ProgressBar _progress = new();
     private readonly bool _plugins;
+    private readonly Dictionary<string, Bitmap> _icons = new();
+    private readonly Color _surface = Color.FromArgb(24, 30, 42);
+    private readonly Color _muted = Color.FromArgb(155, 166, 188);
 
     public ModrinthDownloaderForm(ServerProfile profile, string serverDirectory)
     {
@@ -23,14 +26,15 @@ public sealed class ModrinthDownloaderForm : Form
         _serverDirectory = serverDirectory;
         _plugins = profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase);
         Text = _plugins ? "Modrinth Plugin Downloader" : "Modrinth Mod Downloader";
-        Size = new Size(850, 650);
-        MinimumSize = new Size(680, 520);
+        Size = new Size(1120, 760);
+        MinimumSize = new Size(820, 620);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(14, 17, 24);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
         BuildLayout();
         Shown += async (_, _) => await SearchAsync();
+        FormClosed += (_, _) => { foreach (var icon in _icons.Values) icon.Dispose(); _icons.Clear(); };
     }
 
     private static HttpClient CreateClient()
@@ -42,94 +46,118 @@ public sealed class ModrinthDownloaderForm : Form
 
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(20),
-            RowCount = 5,
-            ColumnCount = 1,
-            BackColor = BackColor
-        };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), RowCount = 4, ColumnCount = 1, BackColor = BackColor };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         Controls.Add(root);
 
-        root.Controls.Add(new Label
-        {
-            Text = _plugins ? "Discover Paper plugins on Modrinth" : "Discover Fabric mods on Modrinth",
-            Font = new Font("Segoe UI", 18, FontStyle.Bold),
-            AutoSize = true,
-            ForeColor = Color.White
-        }, 0, 0);
+        var header = new Panel { Dock = DockStyle.Fill, BackColor = BackColor };
+        header.Controls.Add(new Label { Text = _plugins ? "Plugin Browser" : "Mod Browser", Font = new Font("Segoe UI", 23, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(0, 2) });
+        header.Controls.Add(new Label { Text = $"Discover projects for Minecraft {_profile.MinecraftVersion} · {(_plugins ? "Paper" : "Fabric")} · Powered by Modrinth", Font = new Font("Segoe UI", 10), ForeColor = _muted, AutoSize = true, Location = new Point(2, 43) });
+        root.Controls.Add(header, 0, 0);
 
-        var searchRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        var searchRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(0, 5, 0, 5) };
         searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132));
         _search.Dock = DockStyle.Fill;
-        _search.PlaceholderText = "Search mods and plugins...";
-        _search.BackColor = Color.FromArgb(34, 41, 56);
+        _search.Font = new Font("Segoe UI", 12);
+        _search.PlaceholderText = "  Search mods, performance, maps, minimaps...";
+        _search.BackColor = _surface;
         _search.ForeColor = Color.White;
         _search.BorderStyle = BorderStyle.FixedSingle;
-        _search.KeyDown += async (_, e) =>
-        {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                await SearchAsync();
-            }
-        };
+        _search.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SearchAsync(); } };
         searchRow.Controls.Add(_search, 0, 0);
         _searchButton.Text = "Search";
         _searchButton.Dock = DockStyle.Fill;
+        _searchButton.Margin = new Padding(10, 0, 0, 0);
         _searchButton.BackColor = Color.FromArgb(105, 92, 255);
         _searchButton.ForeColor = Color.White;
         _searchButton.FlatStyle = FlatStyle.Flat;
         _searchButton.FlatAppearance.BorderSize = 0;
+        _searchButton.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         _searchButton.Click += async (_, _) => await SearchAsync();
         searchRow.Controls.Add(_searchButton, 1, 0);
         root.Controls.Add(searchRow, 0, 1);
 
+        var resultsPanel = new Panel { Dock = DockStyle.Fill, BackColor = _surface, Padding = new Padding(12) };
         _results.Dock = DockStyle.Fill;
-        _results.BackColor = Color.FromArgb(23, 28, 39);
+        _results.BackColor = _surface;
         _results.ForeColor = Color.White;
         _results.BorderStyle = BorderStyle.None;
         _results.Font = new Font("Segoe UI", 10);
+        _results.DrawMode = DrawMode.OwnerDrawFixed;
+        _results.ItemHeight = 94;
+        _results.IntegralHeight = false;
+        _results.DrawItem += DrawProjectItem;
         _results.SelectedIndexChanged += async (_, _) => await LoadVersionsAsync();
-        root.Controls.Add(_results, 0, 2);
+        resultsPanel.Controls.Add(_results);
+        root.Controls.Add(resultsPanel, 0, 2);
 
-        var versionRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-        versionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        versionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 10, 0, 0) };
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
+        bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         _versions.Dock = DockStyle.Fill;
         _versions.DropDownStyle = ComboBoxStyle.DropDownList;
-        _versions.BackColor = Color.FromArgb(34, 41, 56);
+        _versions.BackColor = _surface;
         _versions.ForeColor = Color.White;
-        versionRow.Controls.Add(_versions, 0, 0);
+        bottom.Controls.Add(_versions, 0, 0);
         _install.Text = _plugins ? "Install plugin" : "Install mod";
         _install.Dock = DockStyle.Fill;
+        _install.Margin = new Padding(10, 0, 0, 0);
         _install.BackColor = Color.FromArgb(105, 92, 255);
         _install.ForeColor = Color.White;
         _install.FlatStyle = FlatStyle.Flat;
         _install.FlatAppearance.BorderSize = 0;
+        _install.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         _install.Enabled = false;
         _install.Click += async (_, _) => await InstallSelectedAsync();
-        versionRow.Controls.Add(_install, 1, 0);
-        root.Controls.Add(versionRow, 0, 3);
-
-        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
-        _status.Text = $"Minecraft {_profile.MinecraftVersion} · {(_plugins ? "Paper plugins" : "Fabric mods")} · Modrinth";
-        _status.ForeColor = Color.FromArgb(165, 175, 195);
+        bottom.Controls.Add(_install, 1, 0);
+        _status.Text = $"Ready · Minecraft {_profile.MinecraftVersion} · {(_plugins ? "Paper plugins" : "Fabric mods")}";
+        _status.ForeColor = _muted;
         _status.Dock = DockStyle.Fill;
         _status.TextAlign = ContentAlignment.MiddleLeft;
-        footer.Controls.Add(_status, 0, 0);
+        bottom.Controls.Add(_status, 0, 1);
         _progress.Dock = DockStyle.Fill;
-        footer.Controls.Add(_progress, 1, 0);
-        root.Controls.Add(footer, 0, 4);
+        _progress.Margin = new Padding(10, 6, 0, 6);
+        bottom.Controls.Add(_progress, 1, 1);
+        root.Controls.Add(bottom, 0, 3);
+    }
+
+    private void DrawProjectItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _results.Items.Count)
+            return;
+        var project = (ModrinthProject)_results.Items[e.Index]!;
+        var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        using var background = new SolidBrush(selected ? Color.FromArgb(55, 62, 88) : _surface);
+        e.Graphics.FillRectangle(background, e.Bounds);
+        var iconRect = new Rectangle(e.Bounds.X + 10, e.Bounds.Y + 15, 64, 64);
+        using var placeholder = new SolidBrush(Color.FromArgb(48, 56, 75));
+        e.Graphics.FillRectangle(placeholder, iconRect);
+        if (_icons.TryGetValue(project.Id, out var icon))
+            e.Graphics.DrawImage(icon, iconRect);
+        else
+        {
+            using var initialBrush = new SolidBrush(Color.White);
+            using var initialFont = new Font("Segoe UI", 22, FontStyle.Bold);
+            var initial = string.IsNullOrWhiteSpace(project.Title) ? "?" : project.Title[..1].ToUpperInvariant();
+            var size = e.Graphics.MeasureString(initial, initialFont);
+            e.Graphics.DrawString(initial, initialFont, initialBrush, iconRect.X + (iconRect.Width - size.Width) / 2, iconRect.Y + (iconRect.Height - size.Height) / 2);
+        }
+        using var titleBrush = new SolidBrush(Color.White);
+        using var descriptionBrush = new SolidBrush(_muted);
+        using var metaBrush = new SolidBrush(Color.FromArgb(133, 145, 169));
+        using var titleFont = new Font("Segoe UI", 11, FontStyle.Bold);
+        using var bodyFont = new Font("Segoe UI", 9);
+        e.Graphics.DrawString(project.Title, titleFont, titleBrush, e.Bounds.X + 88, e.Bounds.Y + 12);
+        var description = project.Description.Length > 150 ? project.Description[..147] + "..." : project.Description;
+        e.Graphics.DrawString(description, bodyFont, descriptionBrush, new RectangleF(e.Bounds.X + 88, e.Bounds.Y + 39, e.Bounds.Width - 105, 32));
+        e.Graphics.DrawString($"{project.Downloads:N0} downloads", bodyFont, metaBrush, e.Bounds.X + 88, e.Bounds.Y + 72);
+        e.DrawFocusRectangle();
     }
 
     private async Task SearchAsync()
@@ -161,12 +189,14 @@ public sealed class ModrinthDownloaderForm : Form
                     hit.GetProperty("project_id").GetString() ?? "",
                     hit.GetProperty("title").GetString() ?? "Unknown project",
                     hit.TryGetProperty("description", out var description) ? description.GetString() ?? "" : "",
-                    hit.TryGetProperty("downloads", out var downloads) ? downloads.GetInt64() : 0);
+                    hit.TryGetProperty("downloads", out var downloads) ? downloads.GetInt64() : 0,
+                    hit.TryGetProperty("icon_url", out var iconUrl) ? iconUrl.GetString() ?? "" : "");
                 _results.Items.Add(item);
             }
             _status.Text = _results.Items.Count == 0
                 ? "No compatible results. Try another search or check the loader and game version."
                 : $"Found {_results.Items.Count} compatible projects.";
+            _ = LoadProjectIconsAsync(_results.Items.Cast<ModrinthProject>().ToList());
         }
         catch (Exception ex)
         {
@@ -175,6 +205,28 @@ public sealed class ModrinthDownloaderForm : Form
         finally
         {
             _searchButton.Enabled = true;
+        }
+    }
+
+    private async Task LoadProjectIconsAsync(IReadOnlyList<ModrinthProject> projects)
+    {
+        foreach (var project in projects)
+        {
+            if (string.IsNullOrWhiteSpace(project.IconUrl) || _icons.ContainsKey(project.Id))
+                continue;
+            try
+            {
+                var bytes = await Client.GetByteArrayAsync(project.IconUrl);
+                using var stream = new MemoryStream(bytes);
+                using var source = Image.FromStream(stream);
+                var bitmap = new Bitmap(source, new Size(64, 64));
+                if (IsDisposed) { bitmap.Dispose(); return; }
+                _icons[project.Id] = bitmap;
+                if (!IsDisposed) _results.Invalidate();
+            }
+            catch
+            {
+            }
         }
     }
 
@@ -287,9 +339,9 @@ public sealed class ModrinthDownloaderForm : Form
         }
     }
 
-    private sealed record ModrinthProject(string Id, string Title, string Description, long Downloads)
+    private sealed record ModrinthProject(string Id, string Title, string Description, long Downloads, string IconUrl)
     {
-        public override string ToString() => $"{Title}  ·  {Downloads:N0} downloads{Environment.NewLine}{Description}";
+        public override string ToString() => Title;
     }
 
     private sealed record ModrinthFile(string Name, string FileName, string Url)
