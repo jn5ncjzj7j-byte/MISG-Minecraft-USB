@@ -294,6 +294,14 @@ public sealed class MainForm : Form
             string? javaExecutable = null;
             if (profile.Edition == "Java")
             {
+                var fallbackMajor = JavaRuntimeManager.GetRequiredMajor(profile.MinecraftVersion);
+                if (profile.JavaMajorVersion != fallbackMajor)
+                {
+                    var detectedMajor = await MinecraftServerDownloader.GetRequiredJavaMajorAsync(profile.MinecraftVersion);
+                    profile.JavaMajorVersion = detectedMajor;
+                    _store.Save(profile);
+                    AppendConsole($"Updated {profile.MinecraftVersion} Java requirement to Java {detectedMajor}.");
+                }
                 javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(profile.JavaMajorVersion, AppendConsole);
             }
             GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || profile.EulaAccepted, javaExecutable);
