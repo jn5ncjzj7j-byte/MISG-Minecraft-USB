@@ -65,10 +65,11 @@ public sealed class SetupWizardForm : Form
             BackColor = _panel
         };
         Controls.Add(content);
+        content.Resize += (_, _) => ResizeContentLayout(content);
 
         AddLabel(content, "Minecraft edition", 22, 20);
         ConfigureCombo(_edition, 22, 50, 300);
-        _edition.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _edition.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _edition.Items.AddRange(new object[] { "Java Edition", "Bedrock Edition", "Both editions" });
         _edition.SelectedIndex = 0;
         _edition.SelectedIndexChanged += (_, _) => UpdateEditionFields();
@@ -88,7 +89,7 @@ public sealed class SetupWizardForm : Form
 
         AddLabel(content, "Server name", 22, 105);
         ConfigureTextBox(_name, "My Minecraft Server", 22, 135, 300);
-        _name.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _name.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _name.Text = "My Minecraft Server";
         content.Controls.Add(_name);
 
@@ -165,6 +166,24 @@ public sealed class SetupWizardForm : Form
         cancel.DialogResult = DialogResult.Cancel;
         Controls.Add(cancel);
         CancelButton = cancel;
+    }
+
+    private void ResizeContentLayout(Panel content)
+    {
+        var width = content.ClientSize.Width;
+        var leftWidth = Math.Max(180, (width - 66) / 2);
+        var rightX = 44 + leftWidth;
+        _edition.Width = leftWidth;
+        _name.Width = leftWidth;
+        _softwareLabel.Location = new Point(rightX, 20);
+        _javaSoftware.Location = new Point(rightX, 50);
+        _javaSoftware.Width = Math.Max(180, width - rightX - 22);
+        _versionLabel.Location = new Point(rightX, 105);
+        _version.Location = new Point(rightX, 135);
+        _version.Width = Math.Max(180, width - rightX - 22);
+        _bedrockFile.Width = Math.Max(180, width - 22 - _browseBedrock.Width - 35);
+        _browseBedrock.Location = new Point(width - _browseBedrock.Width - 22, 223);
+        _destination.Width = Math.Max(180, width - 44);
     }
 
     private void AddLabel(Control parent, string text, int x, int y)
