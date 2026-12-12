@@ -48,6 +48,14 @@ public static class PortableSetupService
 
         Directory.CreateDirectory(target);
         CopyDirectory(source, target);
+        var settingsFile = Path.Combine(source, "misg.settings");
+        if (File.Exists(settingsFile))
+        {
+            var oldDataRoot = File.ReadAllText(settingsFile).Trim();
+            var oldData = Path.Combine(oldDataRoot, "data");
+            if (Directory.Exists(oldData) && !string.Equals(Path.GetFullPath(oldData), Path.GetFullPath(Path.Combine(source, "data")), StringComparison.OrdinalIgnoreCase))
+                CopyDirectory(oldData, Path.Combine(target, "data"));
+        }
         File.WriteAllText(Path.Combine(target, "MISG-PORTABLE.ID"), "MISG Minecraft Server USB");
         File.WriteAllText(Path.Combine(target, "misg.settings"), target);
         if (createShortcuts)
@@ -68,7 +76,10 @@ public static class PortableSetupService
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.TopDirectoryOnly))
         {
             var name = Path.GetFileName(file);
-            File.Copy(file, Path.Combine(destination, name), true);
+            var targetFile = Path.Combine(destination, name);
+            File.Copy(file, targetFile, true);
+            if (new FileInfo(file).Length != new FileInfo(targetFile).Length)
+                throw new IOException("A copied file did not pass the size verification: " + name);
         }
     }
 
