@@ -210,22 +210,40 @@ public sealed class ModrinthDownloaderForm : Form
 
     private async Task LoadProjectIconsAsync(IReadOnlyList<ModrinthProject> projects)
     {
-        foreach (var project in projects)
+        using var limiter = new SemaphoreSlim(6);
+        var downloads = projects.Select(async project =>
         {
             if (string.IsNullOrWhiteSpace(project.IconUrl) || _icons.ContainsKey(project.Id))
-                continue;
+                return (project.Id, Bitmap: (Bitmap?)null);
+            await limiter.WaitAsync();
             try
             {
                 var bytes = await Client.GetByteArrayAsync(project.IconUrl);
                 using var stream = new MemoryStream(bytes);
                 using var source = Image.FromStream(stream);
-                var bitmap = new Bitmap(source, new Size(64, 64));
-                if (IsDisposed) { bitmap.Dispose(); return; }
-                _icons[project.Id] = bitmap;
-                if (!IsDisposed) _results.Invalidate();
+                return (project.Id, Bitmap: new Bitmap(source, new Size(64, 64)));
             }
             catch
             {
+                return (project.Id, Bitmap: (Bitmap?)null);
+            }
+            finally
+            {
+                limiter.Release();
+            }
+        }).ToArray();
+        for (var index = 0; index < downloads.Length; index++)
+        {
+            var result = await downloads[index];
+            if (IsDisposed)
+            {
+                result.Bitmap?.Dispose();
+                continue;
+            }
+            if (result.Bitmap is not null)
+            {
+                _icons[result.Id] = result.Bitmap;
+                _results.Invalidate();
             }
         }
     }
