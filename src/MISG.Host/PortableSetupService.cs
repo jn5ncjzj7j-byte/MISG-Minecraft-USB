@@ -1,0 +1,86 @@
+using System.Diagnostics;
+
+namespace MISG.Host;
+
+public static class PortableSetupService
+{
+    public static string InstallTo(string destination, bool createShortcuts)
+    {
+        if (string.IsNullOrWhiteSpace(destination))
+            throw new ArgumentException("Choose a USB destination.", nameof(destination));
+
+        var source = Path.GetFullPath(AppContext.BaseDirectory);
+        var target = Path.GetFullPath(Path.Combine(destination, "MISG"));
+        if (target.StartsWith(source, StringComparison.OrdinalIgnoreCase) ||
+            source.StartsWith(target, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Choose a different USB folder. The source and destination cannot overlap.");
+
+        Directory.CreateDirectory(target);
+        CopyDirectory(source, target);
+        File.WriteAllText(Path.Combine(target, "MISG-PORTABLE.ID"), "MISG Minecraft Server USB");
+        if (createShortcuts)
+            CreateLaunchers(target);
+
+        var executable = Path.Combine(target, "MISG.Host.exe");
+        if (!File.Exists(executable))
+            throw new FileNotFoundException("MISG executable was not copied to the USB.", executable);
+
+        return executable;
+    }
+
+    public static void CopyUsbToUsb(string source, string destination, bool createShortcuts)
+    {
+        source = Path.GetFullPath(source);
+        destination = Path.GetFullPath(destination);
+        if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase) ||
+            destination.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Choose two different USB locations.");
+
+        if (!File.Exists(Path.Combine(source, "MISG-PORTABLE.ID")) &&
+            !File.Exists(Path.Combine(source, "MISG.Host.exe")))
+            throw new DirectoryNotFoundException("The source folder does not contain a MISG installation.");
+
+        Directory.CreateDirectory(destination);
+        CopyDirectory(source, destination);
+        File.WriteAllText(Path.Combine(destination, "MISG-PORTABLE.ID"), "MISG Minecraft Server USB");
+        if (createShortcuts)
+            CreateLaunchers(destination);
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(directory);
+            if (name.Equals(".git", StringComparison.OrdinalIgnoreCase))
+                continue;
+            CopyDirectory(directory, Path.Combine(destination, name));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(file);
+            if (name.Equals("MISG.Host.exe", StringComparison.OrdinalIgnoreCase) &&
+                Process.GetCurrentProcess().MainModule?.FileName is string running &&
+                string.Equals(Path.GetFullPath(file), Path.GetFullPath(running), StringComparison.OrdinalIgnoreCase))
+                continue;
+            File.Copy(file, Path.Combine(destination, name), true);
+        }
+    }
+
+    private static void CreateLaunchers(string installDirectory)
+    {
+        var usbLauncher = Path.Combine(installDirectory, "Start-MISG.cmd");
+        File.WriteAllText(usbLauncher, "@echo off\r\nstart \"\" \"%~dp0MISG.Host.exe\"\r\n");
+
+        var marker = "MISG-PORTABLE.ID";
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var startMenu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        var launcherBody = "@echo off\r\nset \"MISG_EXE=\"\r\nfor %%D in (C D E F G H I J K L M N O P Q R S T U V W X Y Z) do if exist \"%%D:\\MISG\\MISG-PORTABLE.ID\" set \"MISG_EXE=%%D:\\MISG\\MISG.Host.exe\"\r\nif not defined MISG_EXE (echo MISG USB was not found. Connect the USB drive and try again. & pause & exit /b 1)\r\nstart \"\" \"%MISG_EXE%\"\r\n";
+        Directory.CreateDirectory(desktop);
+        Directory.CreateDirectory(startMenu);
+        File.WriteAllText(Path.Combine(desktop, "MISG USB.cmd"), launcherBody);
+        File.WriteAllText(Path.Combine(startMenu, "MISG USB.cmd"), launcherBody);
+    }
+}
