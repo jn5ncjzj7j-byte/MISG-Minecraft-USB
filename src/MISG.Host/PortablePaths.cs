@@ -13,8 +13,8 @@ public static class PortablePaths
         {
             try
             {
-                if (File.Exists(SettingsFile))
-                    return Directory.Exists(File.ReadAllText(SettingsFile).Trim());
+                if (File.Exists(SettingsFile) && Directory.Exists(File.ReadAllText(SettingsFile).Trim()))
+                    return true;
                 return File.Exists(Path.Combine(AppContext.BaseDirectory, "MISG-PORTABLE.ID"));
             }
             catch
@@ -28,13 +28,11 @@ public static class PortablePaths
     {
         try
         {
-            if (File.Exists(SettingsFile))
-            {
-                var saved = File.ReadAllText(SettingsFile).Trim();
-                if (Directory.Exists(saved))
-                    _root = saved;
-            }
-            else if (File.Exists(Path.Combine(AppContext.BaseDirectory, "MISG-PORTABLE.ID")))
+            var portableMarker = Path.Combine(AppContext.BaseDirectory, "MISG-PORTABLE.ID");
+            var saved = File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile).Trim() : "";
+            if (!string.IsNullOrWhiteSpace(saved) && Directory.Exists(saved))
+                _root = saved;
+            else if (File.Exists(portableMarker))
             {
                 _root = AppContext.BaseDirectory;
                 SaveSettings();
