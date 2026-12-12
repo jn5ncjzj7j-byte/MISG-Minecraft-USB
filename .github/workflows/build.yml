@@ -25,6 +25,20 @@ jobs:
         run: dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
       - name: Publish standalone MISG USB setup app
         run: dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Verify published app files
+        shell: pwsh
+        run: |
+          $required = @(
+            "publish/MISG.Host.exe",
+            "publish/MISG.Setup.exe",
+            "publish/Assets/logo.png",
+            "publish/Assets/logo.ico"
+          )
+          foreach ($path in $required) {
+            if (!(Test-Path $path)) {
+              throw "Required build output is missing: $path"
+            }
+          }
       - name: Create release package and checksum
         shell: pwsh
         run: |
