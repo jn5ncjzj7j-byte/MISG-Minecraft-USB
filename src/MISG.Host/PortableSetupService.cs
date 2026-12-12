@@ -1,4 +1,4 @@
-namespace MISG.Host;
+using System.Runtime.InteropServices;\n\nnamespace MISG.Host;
 
 public static class PortableSetupService
 {
@@ -19,6 +19,7 @@ public static class PortableSetupService
         if (Directory.Exists(dataSource) && !string.Equals(Path.GetFullPath(dataSource), Path.GetFullPath(Path.Combine(target, "data")), StringComparison.OrdinalIgnoreCase))
             CopyDirectory(dataSource, Path.Combine(target, "data"));
         File.WriteAllText(Path.Combine(target, "MISG-PORTABLE.ID"), "MISG Minecraft Server USB");
+        File.WriteAllText(Path.Combine(target, "misg.settings"), target);
         if (createShortcuts)
             CreateLaunchers(target);
 
@@ -46,6 +47,7 @@ public static class PortableSetupService
         Directory.CreateDirectory(target);
         CopyDirectory(source, target);
         File.WriteAllText(Path.Combine(target, "MISG-PORTABLE.ID"), "MISG Minecraft Server USB");
+        File.WriteAllText(Path.Combine(target, "misg.settings"), target);
         if (createShortcuts)
             CreateLaunchers(target);
     }
@@ -78,7 +80,34 @@ public static class PortableSetupService
         var launcherBody = "@echo off\r\nset \"MISG_EXE=\"\r\nfor %%D in (C D E F G H I J K L M N O P Q R S T U V W X Y Z) do if exist \"%%D:\\MISG\\MISG-PORTABLE.ID\" set \"MISG_EXE=%%D:\\MISG\\MISG.Host.exe\"\r\nif not defined MISG_EXE (echo MISG USB was not found. Connect the USB drive and try again. & pause & exit /b 1)\r\nstart \"\" \"%MISG_EXE%\"\r\n";
         Directory.CreateDirectory(desktop);
         Directory.CreateDirectory(startMenu);
-        File.WriteAllText(Path.Combine(desktop, "MISG USB.cmd"), launcherBody);
-        File.WriteAllText(Path.Combine(startMenu, "MISG USB.cmd"), launcherBody);
+        var desktopLauncher = Path.Combine(desktop, "MISG USB.cmd");
+        var startMenuLauncher = Path.Combine(startMenu, "MISG USB.cmd");
+        File.WriteAllText(desktopLauncher, launcherBody);
+        File.WriteAllText(startMenuLauncher, launcherBody);
+        CreateWindowsShortcut(Path.Combine(desktop, "MISG USB.lnk"), desktopLauncher, desktop);
+        CreateWindowsShortcut(Path.Combine(startMenu, "MISG USB.lnk"), startMenuLauncher, startMenu);
+    }
+
+    private static void CreateWindowsShortcut(string shortcutPath, string launcherPath, string workingDirectory)
+    {
+        var shellType = Type.GetTypeFromProgID("WScript.Shell");
+        if (shellType is null)
+            return;
+        var shell = Activator.CreateInstance(shellType);
+        if (shell is null)
+            return;
+        try
+        {
+            dynamic shortcut = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath })!;
+            shortcut.TargetPath = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+            shortcut.Arguments = "/c \\"" + launcherPath + "\\"";
+            shortcut.WorkingDirectory = workingDirectory;
+            shortcut.Description = "Launch MISG from its USB drive";
+            shortcut.Save();
+        }
+        finally
+        {
+            Marshal.FinalReleaseComObject(shell);
+        }
     }
 }
