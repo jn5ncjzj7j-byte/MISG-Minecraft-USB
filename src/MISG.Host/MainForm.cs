@@ -12,8 +12,7 @@ public sealed class MainForm : Form
     private readonly Label _selectedName = new();
     private readonly Button _start = new();
     private readonly Button _stop = new();
-    private readonly TextBox _command = new();
-    private readonly Button _sendCommand = new();
+    private int _consoleInputStart;
     private readonly Button _modsButton = new();
     private readonly System.Windows.Forms.Timer _refreshTimer = new();
     private readonly CheckBox _eula = new();
@@ -147,35 +146,19 @@ public sealed class MainForm : Form
         _console.Font = new Font("Consolas", 9.5f);
         _console.ReadOnly = true;
         _console.WordWrap = false;
+        _console.DetectUrls = false;
+        _console.KeyDown += ConsoleKeyDown;
+        _console.MouseUp += (_, _) =>
+        {
+            if (!_console.ReadOnly && _console.SelectionStart < _consoleInputStart)
+                _console.SelectionStart = _console.TextLength;
+        };
         main.Controls.Add(_console, 0, 3);
 
-        var commandBar = new Panel { Dock = DockStyle.Fill, BackColor = _panel, Padding = new Padding(10, 8, 10, 8) };
-        _command.Dock = DockStyle.Fill;
-        _command.BackColor = Color.FromArgb(34, 41, 56);
-        _command.ForeColor = Color.White;
-        _command.BorderStyle = BorderStyle.FixedSingle;
-        _command.PlaceholderText = "Type a server command...";
-        _command.Enabled = false;
-        _command.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                SendServerCommand();
-            }
-        };
-        commandBar.Controls.Add(_command);
-        _sendCommand.Text = "Send";
-        _sendCommand.Dock = DockStyle.Right;
-        _sendCommand.Width = 90;
-        _sendCommand.BackColor = _accent;
-        _sendCommand.ForeColor = Color.White;
-        _sendCommand.FlatStyle = FlatStyle.Flat;
-        _sendCommand.FlatAppearance.BorderSize = 0;
-        _sendCommand.Enabled = false;
-        _sendCommand.Click += (_, _) => SendServerCommand();
-        commandBar.Controls.Add(_sendCommand);
-        main.Controls.Add(commandBar, 0, 4);
+        var playitButton = MakeButton("Playit Setup", Color.FromArgb(55, 62, 78), Color.White);
+        playitButton.Size = new Size(145, 42);
+        playitButton.Click += (_, _) => { using var setup = new PlayitSetupForm(); setup.ShowDialog(this); };
+        actions.Controls.Add(playitButton);
 
         var serverMenu = new ContextMenuStrip();
         serverMenu.Items.Add("Rename", null, (_, _) => RenameSelectedServer());
@@ -219,8 +202,6 @@ public sealed class MainForm : Form
         {
             RefreshProfiles();
             AppendConsole("Installation wizard completed. The server has not been started.");
-            using var playit = new PlayitSetupForm();
-            playit.ShowDialog(this);
         }
     }
 
@@ -341,8 +322,9 @@ public sealed class MainForm : Form
         _status.ForeColor = running ? Color.FromArgb(80, 210, 145) : Color.FromArgb(155, 165, 185);
         _eula.Visible = profile?.Edition == "Java";
         _eula.Checked = profile?.EulaAccepted == true;
-        _command.Enabled = running;
-        _sendCommand.Enabled = running;
+        _console.ReadOnly = !running;
+        if (running && _consoleInputStart == 0)
+            AppendConsolePrompt();
     }
 
     private async void StartServer()
@@ -433,22 +415,62 @@ public sealed class MainForm : Form
         dialog.ShowDialog(this);
     }
 
-    private void SendServerCommand()
+    private void ConsoleKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_console.ReadOnly)
+            return;
+        if (e.KeyCode == Keys.Enter)
+        {
+            e.SuppressKeyPress = true;
+            var start = Math.Clamp(_consoleInputStart, 0, _console.TextLength);
+            var command = _console.Text[start..].Trim();
+            _console.SelectionStart = start;
+            _console.SelectionLength = _console.TextLength - start;
+            _console.SelectedText = Environment.NewLine;
+            _consoleInputStart = _console.TextLength;
+            if (command.Length > 0)
+                SendServerCommand(command);
+            AppendConsolePrompt();
+            return;
+        }
+        if (e.KeyCode == Keys.Back && _console.SelectionStart <= _consoleInputStart)
+        {
+            e.SuppressKeyPress = true;
+            return;
+        }
+        if (e.KeyCode is Keys.Left or Keys.Home && _console.SelectionStart <= _consoleInputStart)
+        {
+            e.SuppressKeyPress = true;
+            _console.SelectionStart = _console.TextLength;
+        }
+        if (_console.SelectionStart < _consoleInputStart)
+            _console.SelectionStart = _console.TextLength;
+    }
+
+    private void SendServerCommand(string command)
     {
         var profile = _profiles.SelectedItem as ServerProfile;
-        var command = _command.Text.Trim();
         if (profile is null || command.Length == 0)
             return;
         try
         {
             GetRunner(profile).SendCommand(command);
-            AppendConsole("> " + command);
-            _command.Clear();
+            AppendConsole(">" + command);
         }
         catch (Exception ex)
         {
             AppendConsole("Command failed: " + ex.Message);
         }
+    }
+
+    private void AppendConsolePrompt()
+    {
+        if (_console.ReadOnly || IsDisposed)
+            return;
+        _console.AppendText("> ");
+        _consoleInputStart = _console.TextLength;
+        _console.SelectionStart = _console.TextLength;
+        _console.ScrollToCaret();
     }
 
     private void RenameSelectedServer()
@@ -539,7 +561,20 @@ public sealed class MainForm : Form
             BeginInvoke(new Action(() => AppendConsole(line)));
             return;
         }
+        var pending = "";
+        if (!_console.ReadOnly && _consoleInputStart > 0 && _consoleInputStart <= _console.TextLength)
+        {
+            pending = _console.Text[_consoleInputStart..];
+            _console.SelectionStart = _consoleInputStart;
+            _console.SelectionLength = _console.TextLength - _consoleInputStart;
+            _console.SelectedText = "";
+        }
         _console.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line + Environment.NewLine);
+        if (!_console.ReadOnly)
+        {
+            _console.AppendText("> " + pending);
+            _consoleInputStart = _console.TextLength - pending.Length;
+        }
         _console.SelectionStart = _console.TextLength;
         _console.ScrollToCaret();
     }
