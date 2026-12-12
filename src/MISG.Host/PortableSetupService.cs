@@ -100,7 +100,7 @@ public static class PortableSetupService
         {
             dynamic shortcut = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath })!;
             shortcut.TargetPath = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
-            shortcut.Arguments = "/c \\"" + launcherPath + "\\"";
+            shortcut.Arguments = "/c \"" + launcherPath + "\"";
             shortcut.WorkingDirectory = workingDirectory;
             shortcut.Description = "Launch MISG from its USB drive";
             shortcut.Save();
