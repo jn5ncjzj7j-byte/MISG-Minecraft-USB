@@ -11,7 +11,7 @@ public sealed class PlayitSetupForm : Form
 
     public PlayitSetupForm()
     {
-        Text = "Make your server reachable";
+        Text = "Playit Setup";
         Size = new Size(650, 470);
         MinimumSize = new Size(610, 440);
         StartPosition = FormStartPosition.CenterParent;
@@ -25,7 +25,7 @@ public sealed class PlayitSetupForm : Form
     {
         var heading = new Label
         {
-            Text = "Your server files are ready!",
+            Text = "Set up Playit for your server",
             Font = new Font("Segoe UI", 23, FontStyle.Bold),
             AutoSize = true,
             Location = new Point(28, 24)
@@ -34,7 +34,7 @@ public sealed class PlayitSetupForm : Form
 
         var description = new Label
         {
-            Text = "Your Minecraft server has been installed on this USB drive. It has not been started.",
+            Text = "Configure optional remote access whenever you need it. Your Minecraft server does not need to be reinstalled.",
             ForeColor = Color.FromArgb(175, 185, 205),
             AutoSize = true,
             Location = new Point(31, 70)
@@ -86,7 +86,7 @@ public sealed class PlayitSetupForm : Form
 
         Controls.Add(new Label
         {
-            Text = "You can set this up later. Start the Minecraft server from the dashboard when you're ready.",
+            Text = "Playit runs separately from MISG. Start your Minecraft server from the dashboard when you are ready.",
             ForeColor = Color.FromArgb(145, 155, 175),
             AutoSize = true,
             Location = new Point(31, 390),
