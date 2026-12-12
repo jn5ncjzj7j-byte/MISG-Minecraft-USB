@@ -53,6 +53,8 @@ public static class PortableSetupService
         {
             var oldDataRoot = File.ReadAllText(settingsFile).Trim();
             var oldData = Path.Combine(oldDataRoot, "data");
+            if (!Directory.Exists(oldData))
+                oldData = Path.Combine(source, "data");
             if (Directory.Exists(oldData) && !string.Equals(Path.GetFullPath(oldData), Path.GetFullPath(Path.Combine(source, "data")), StringComparison.OrdinalIgnoreCase))
                 CopyDirectory(oldData, Path.Combine(target, "data"));
         }
@@ -88,7 +90,7 @@ public static class PortableSetupService
         var usbLauncher = Path.Combine(installDirectory, "Start-MISG.cmd");
         File.WriteAllText(usbLauncher, "@echo off\r\nstart \"\" \"%~dp0MISG.Host.exe\"\r\n");
 
-        CreateWindowsShortcut(Path.Combine(installDirectory, "MISG USB.lnk"), usbLauncher, installDirectory);
+        TryCreateWindowsShortcut(Path.Combine(installDirectory, "MISG USB.lnk"), usbLauncher, installDirectory);
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         var startMenu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
         var launcherBody = "@echo off\r\nset \"MISG_EXE=\"\r\nfor %%D in (A B C D E F G H I J K L M N O P Q R S T U V W X Y Z) do if exist \"%%D:\\MISG\\MISG-PORTABLE.ID\" set \"MISG_EXE=%%D:\\MISG\\MISG.Host.exe\"\r\nif not defined MISG_EXE (echo MISG USB was not found. Connect the USB drive and try again. & pause & exit /b 1)\r\nstart \"\" \"%MISG_EXE%\"\r\n";
@@ -98,8 +100,19 @@ public static class PortableSetupService
         var startMenuLauncher = Path.Combine(startMenu, "MISG USB.cmd");
         File.WriteAllText(desktopLauncher, launcherBody);
         File.WriteAllText(startMenuLauncher, launcherBody);
-        CreateWindowsShortcut(Path.Combine(desktop, "MISG USB.lnk"), desktopLauncher, desktop);
-        CreateWindowsShortcut(Path.Combine(startMenu, "MISG USB.lnk"), startMenuLauncher, startMenu);
+        TryCreateWindowsShortcut(Path.Combine(desktop, "MISG USB.lnk"), desktopLauncher, desktop);
+        TryCreateWindowsShortcut(Path.Combine(startMenu, "MISG USB.lnk"), startMenuLauncher, startMenu);
+    }
+
+    private static void TryCreateWindowsShortcut(string shortcutPath, string launcherPath, string workingDirectory)
+    {
+        try
+        {
+            CreateWindowsShortcut(shortcutPath, launcherPath, workingDirectory);
+        }
+        catch
+        {
+        }
     }
 
     private static void CreateWindowsShortcut(string shortcutPath, string launcherPath, string workingDirectory)
