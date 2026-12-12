@@ -404,7 +404,7 @@ public sealed class SetupWizardForm : Form
             return;
         }
 
-        if (!wantsBedrock && (GetSelectedVersion() is null || !_releases.Any(item => item.Id == GetSelectedVersion())))
+        if (!wantsBedrock && GetSelectedVersion() is null)
         {
             MessageBox.Show(this, "Select a Minecraft release from the official version list.", "Version required", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -433,14 +433,32 @@ public sealed class SetupWizardForm : Form
             {
                 var version = GetSelectedVersion()!;
                 var software = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla";
-                var javaMajor = await MinecraftServerDownloader.GetRequiredJavaMajorAsync(version);
-                SetStatus($"Minecraft {version} requires Java {javaMajor}. Preparing the server download...");
+                var localProfile = _store.Load().FirstOrDefault(item =>
+                    item.Edition == "Java" &&
+                    item.MinecraftVersion.Equals(version, StringComparison.OrdinalIgnoreCase) &&
+                    item.ServerSoftware.Equals(software, StringComparison.OrdinalIgnoreCase));
+                var javaMajor = localProfile is not null
+                    ? localProfile.JavaMajorVersion
+                    : await MinecraftServerDownloader.GetRequiredJavaMajorAsync(version);
+                SetStatus($"Minecraft {version} requires Java {javaMajor}. Preparing the server files...");
                 _progress.Value = 10;
 
                 var downloadDirectory = Path.Combine(PortablePaths.Root, "data", "downloads");
                 Directory.CreateDirectory(downloadDirectory);
                 downloadedFile = Path.Combine(downloadDirectory, $"server-{Guid.NewGuid():N}.jar");
-                await MinecraftServerDownloader.DownloadAsync(version, software, downloadedFile, SetStatus);
+                if (localProfile is not null)
+                {
+                    var localDirectory = _store.GetDirectory(localProfile);
+                    var localServerFile = Path.Combine(localDirectory, localProfile.Executable);
+                    if (!File.Exists(localServerFile))
+                        throw new FileNotFoundException("The selected USB server files could not be found.", localServerFile);
+                    File.Copy(localServerFile, downloadedFile, true);
+                    SetStatus($"Reusing Minecraft {version} files already stored on this USB.");
+                }
+                else
+                {
+                    await MinecraftServerDownloader.DownloadAsync(version, software, downloadedFile, SetStatus);
+                }
                 _progress.Value = 55;
 
                 var profile = new ServerProfile
