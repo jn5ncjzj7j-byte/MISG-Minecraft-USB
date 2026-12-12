@@ -31,7 +31,8 @@ public static class PortablePaths
         catch
         {
         }
-        CreateDirectories();
+        if (HasSavedDestination)
+            CreateDirectories();
     }
 
     public static void SetRoot(string path)
