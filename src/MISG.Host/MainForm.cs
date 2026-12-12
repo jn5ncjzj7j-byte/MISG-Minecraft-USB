@@ -478,18 +478,25 @@ public sealed class MainForm : Form
                 AppendConsolePrompt();
             return;
         }
-        if (e.KeyCode == Keys.Back && _console.SelectionStart <= _consoleInputStart)
+        var selectionEnd = _console.SelectionStart + _console.SelectionLength;
+        if (_console.SelectionStart < _consoleInputStart || selectionEnd < _consoleInputStart)
+        {
+            _console.SelectionStart = _console.TextLength;
+            _console.SelectionLength = 0;
+        }
+        if (e.KeyCode == Keys.Home)
+        {
+            e.SuppressKeyPress = true;
+            _console.SelectionStart = _consoleInputStart;
+            return;
+        }
+        if (e.KeyCode == Keys.Left && _console.SelectionStart <= _consoleInputStart && _console.SelectionLength == 0)
         {
             e.SuppressKeyPress = true;
             return;
         }
-        if (e.KeyCode is Keys.Left or Keys.Home && _console.SelectionStart <= _consoleInputStart)
-        {
+        if (e.KeyCode is Keys.Back or Keys.Delete && _console.SelectionStart <= _consoleInputStart && _console.SelectionLength == 0)
             e.SuppressKeyPress = true;
-            _console.SelectionStart = _console.TextLength;
-        }
-        if (_console.SelectionStart < _consoleInputStart)
-            _console.SelectionStart = _console.TextLength;
     }
 
     private void SendServerCommand(string command)
