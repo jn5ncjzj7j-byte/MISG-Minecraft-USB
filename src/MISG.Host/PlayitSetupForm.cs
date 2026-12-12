@@ -1,19 +1,26 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace MISG.Host;
 
 public sealed class PlayitSetupForm : Form
 {
+    private static readonly HttpClient Client = CreateClient();
     private readonly Color _background = Color.FromArgb(14, 17, 24);
     private readonly Color _panel = Color.FromArgb(23, 28, 39);
     private readonly Color _accent = Color.FromArgb(105, 92, 255);
+    private readonly Label _status = new();
+    private readonly Button _setup = new();
+    private string AgentPath => Path.Combine(PortablePaths.Root, "tools", "playit", "playit-gui.exe");
 
     public PlayitSetupForm()
     {
         Text = "Playit Setup";
-        Size = new Size(650, 470);
-        MinimumSize = new Size(610, 440);
+        Size = new Size(650, 430);
+        MinimumSize = new Size(610, 400);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = _background;
         ForeColor = Color.White;
@@ -21,150 +28,98 @@ public sealed class PlayitSetupForm : Form
         BuildLayout();
     }
 
+    private static HttpClient CreateClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MISG-Minecraft-USB/1.0");
+        return client;
+    }
+
     private void BuildLayout()
     {
-        var heading = new Label
-        {
-            Text = "Set up Playit for your server",
-            Font = new Font("Segoe UI", 23, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(28, 24)
-        };
-        Controls.Add(heading);
-
-        var description = new Label
-        {
-            Text = "Configure optional remote access whenever you need it. Your Minecraft server does not need to be reinstalled.",
-            ForeColor = Color.FromArgb(175, 185, 205),
-            AutoSize = true,
-            Location = new Point(31, 70)
-        };
-        Controls.Add(description);
-
-        var card = new Panel
-        {
-            Location = new Point(28, 112),
-            Size = new Size(578, 190),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            BackColor = _panel
-        };
+        Controls.Add(new Label { Text = "Set up Playit for your server", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true, Location = new Point(28, 24) });
+        Controls.Add(new Label { Text = "Download and launch the official Windows agent directly from MISG.", ForeColor = Color.FromArgb(175, 185, 205), AutoSize = true, Location = new Point(31, 70) });
+        var card = new Panel { Location = new Point(28, 112), Size = new Size(578, 170), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, BackColor = _panel };
         Controls.Add(card);
-
-        card.Controls.Add(new Label
-        {
-            Text = "Let friends join from outside your home network",
-            Font = new Font("Segoe UI", 15, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(20, 18)
-        });
-        card.Controls.Add(new Label
-        {
-            Text = "Playit can provide a public address for your Minecraft server without setting up router port forwarding. You install its agent on the same Windows PC that runs the server. Your friends do not need to install the agent.",
-            ForeColor = Color.FromArgb(185, 195, 212),
-            Location = new Point(22, 58),
-            Size = new Size(530, 76)
-        });
-
-        var learn = MakeButton("What is Playit?", 22, 143, 160, 36, Color.FromArgb(55, 62, 78));
-        learn.Click += (_, _) => ShowWhatIsPlayit();
-        card.Controls.Add(learn);
-
-        var guide = MakeButton("How do I set it up?", 192, 143, 190, 36, Color.FromArgb(55, 62, 78));
-        guide.Click += (_, _) => ShowSetupGuide();
-        card.Controls.Add(guide);
-
-        var setup = MakeButton("Set up Playit", 28, 326, 190, 46, _accent);
-        setup.Font = new Font("Segoe UI", 10, FontStyle.Bold);
-        setup.Click += (_, _) => OpenUrl("https://playit.gg/download");
-        Controls.Add(setup);
-
-        var later = MakeButton("Not now", 476, 326, 130, 46, Color.FromArgb(55, 62, 78));
-        later.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
-        later.DialogResult = DialogResult.OK;
-        Controls.Add(later);
-        AcceptButton = later;
-
-        Controls.Add(new Label
-        {
-            Text = "Playit runs separately from MISG. Start your Minecraft server from the dashboard when you are ready.",
-            ForeColor = Color.FromArgb(145, 155, 175),
-            AutoSize = true,
-            Location = new Point(31, 390),
-            Anchor = AnchorStyles.Left | AnchorStyles.Bottom
-        });
+        card.Controls.Add(new Label { Text = "Playit agent", Font = new Font("Segoe UI", 15, FontStyle.Bold), AutoSize = true, Location = new Point(20, 18) });
+        card.Controls.Add(new Label { Text = "MISG downloads the latest signed 64-bit Playit GUI agent into your selected USB storage and checks its SHA-256 when the release provides one. Playit account sign-in and tunnel configuration are completed in the agent.", ForeColor = Color.FromArgb(185, 195, 212), Location = new Point(22, 58), Size = new Size(530, 82) });
+        _setup.Text = "Download and launch";
+        _setup.Location = new Point(28, 304);
+        _setup.Size = new Size(210, 46);
+        _setup.BackColor = _accent;
+        _setup.ForeColor = Color.White;
+        _setup.FlatStyle = FlatStyle.Flat;
+        _setup.FlatAppearance.BorderSize = 0;
+        _setup.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+        _setup.Click += async (_, _) => await DownloadAndLaunchAsync();
+        Controls.Add(_setup);
+        var close = new Button { Text = "Close", Location = new Point(476, 304), Size = new Size(130, 46), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right | AnchorStyles.Bottom };
+        close.FlatAppearance.BorderSize = 0;
+        Controls.Add(close);
+        AcceptButton = close;
+        _status.Text = File.Exists(AgentPath) ? "Playit agent is already downloaded to this USB." : "Ready · Windows 64-bit";
+        _status.ForeColor = Color.FromArgb(155, 166, 188);
+        _status.AutoSize = true;
+        _status.Location = new Point(31, 370);
+        _status.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+        Controls.Add(_status);
     }
 
-    private Button MakeButton(string text, int x, int y, int width, int height, Color color)
+    private async Task DownloadAndLaunchAsync()
     {
-        return new Button
-        {
-            Text = text,
-            Location = new Point(x, y),
-            Size = new Size(width, height),
-            BackColor = color,
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            FlatAppearance = { BorderSize = 0 },
-            Cursor = Cursors.Hand
-        };
-    }
-
-    private void ShowWhatIsPlayit()
-    {
-        MessageBox.Show(
-            this,
-            "Playit is an optional tunneling service for game servers. It gives your server a public address that friends can use to connect, without you configuring port forwarding on your router. The Playit agent runs on the PC hosting the Minecraft server. Your server still needs to be running for players to join.",
-            "What is Playit?",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
-    }
-
-    private void ShowSetupGuide()
-    {
-        using var guide = new Form
-        {
-            Text = "Set up Playit",
-            Size = new Size(590, 390),
-            MinimumSize = new Size(550, 360),
-            StartPosition = FormStartPosition.CenterParent,
-            BackColor = _background,
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 10)
-        };
-
-        var steps = new Label
-        {
-            Text = "1. Open the official Playit download page and download the Windows agent.\n\n2. Install or run the agent on the same PC where MISG will run your Minecraft server.\n\n3. Follow Playit's sign-in or agent-claim steps.\n\n4. In Playit, create a Minecraft Java or Minecraft Bedrock tunnel that matches your server.\n\n5. Start your server in MISG, then check Playit for the public address and share that address with your friends.",
-            Location = new Point(24, 22),
-            Size = new Size(520, 225),
-            ForeColor = Color.FromArgb(205, 215, 230)
-        };
-        guide.Controls.Add(steps);
-
-        var docs = MakeButton("Open official Playit guides", 24, 275, 230, 42, _accent);
-        docs.Click += (_, _) => OpenUrl("https://playit.gg/support/");
-        guide.Controls.Add(docs);
-
-        var download = MakeButton("Download Playit", 268, 275, 150, 42, Color.FromArgb(55, 62, 78));
-        download.Click += (_, _) => OpenUrl("https://playit.gg/download");
-        guide.Controls.Add(download);
-
-        var close = MakeButton("Close", 430, 275, 110, 42, Color.FromArgb(55, 62, 78));
-        close.DialogResult = DialogResult.OK;
-        guide.Controls.Add(close);
-        guide.AcceptButton = close;
-        guide.ShowDialog(this);
-    }
-
-    private void OpenUrl(string url)
-    {
+        _setup.Enabled = false;
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            Directory.CreateDirectory(Path.GetDirectoryName(AgentPath)!);
+            if (!File.Exists(AgentPath))
+            {
+                _status.Text = "Checking the latest official Playit release...";
+                using var releaseResponse = await Client.GetAsync("https://api.github.com/repos/playit-cloud/playit-agent/releases/latest");
+                releaseResponse.EnsureSuccessStatusCode();
+                using var release = JsonDocument.Parse(await releaseResponse.Content.ReadAsStringAsync());
+                var asset = release.RootElement.GetProperty("assets").EnumerateArray().FirstOrDefault(item => item.GetProperty("name").GetString() == "playit-gui-windows-x86_64-signed.exe");
+                if (asset.ValueKind == JsonValueKind.Undefined)
+                    throw new InvalidDataException("The latest Playit release does not contain the signed Windows 64-bit GUI agent.");
+                var downloadUrl = asset.GetProperty("browser_download_url").GetString();
+                if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com")
+                    throw new InvalidDataException("GitHub returned an invalid Playit download URL.");
+                var temporary = AgentPath + ".download";
+                try
+                {
+                    _status.Text = "Downloading Playit to your USB...";
+                    using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+                    response.EnsureSuccessStatusCode();
+                    await using (var input = await response.Content.ReadAsStreamAsync())
+                    await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                        await input.CopyToAsync(output);
+                    var expectedDigest = asset.TryGetProperty("digest", out var digestElement) ? digestElement.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(expectedDigest) && expectedDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await using var file = File.OpenRead(temporary);
+                        var actual = Convert.ToHexString(await SHA256.HashDataAsync(file));
+                        if (!actual.Equals(expectedDigest[7..], StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("Playit download failed its SHA-256 verification.");
+                    }
+                    File.Move(temporary, AgentPath, true);
+                }
+                finally
+                {
+                    if (File.Exists(temporary))
+                        File.Delete(temporary);
+                }
+            }
+            _status.Text = "Launching Playit...";
+            Process.Start(new ProcessStartInfo { FileName = AgentPath, WorkingDirectory = Path.GetDirectoryName(AgentPath)!, UseShellExecute = true });
+            _status.Text = "Playit launched from your USB. Complete sign-in and tunnel setup in Playit.";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Could not open link", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _status.Text = "Playit setup failed: " + ex.Message;
+            MessageBox.Show(this, ex.Message, "Playit setup failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _setup.Enabled = true;
         }
     }
 }
