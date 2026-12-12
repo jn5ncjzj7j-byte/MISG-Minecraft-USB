@@ -23,7 +23,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         PortablePaths.Initialize();
-        _store = new ProfileStore(PortablePaths.Root);
+        _store = PortablePaths.HasSavedDestination ? new ProfileStore(PortablePaths.Root) : null!;
         Text = "MISG Server Host";
         MinimumSize = new Size(980, 650);
         Size = new Size(1180, 760);
@@ -33,7 +33,8 @@ public sealed class MainForm : Form
         Font = new Font("Segoe UI", 10);
         BuildLayout();
         _stop.Enabled = false;
-        RefreshProfiles();
+        if (PortablePaths.HasSavedDestination)
+            RefreshProfiles();
         _refreshTimer.Interval = 2000;
         _refreshTimer.Tick += (_, _) => RefreshProfiles();
         _refreshTimer.Start();
@@ -44,6 +45,7 @@ public sealed class MainForm : Form
         {
             if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
                 return;
+            RefreshProfiles();
             if (_profiles.Items.Count == 0)
                 AddServer();
         };
@@ -329,6 +331,8 @@ public sealed class MainForm : Form
 
     private void RefreshProfiles()
     {
+        if (!PortablePaths.HasSavedDestination || _store is null)
+            return;
         var selected = _profiles.SelectedItem as ServerProfile;
         var items = _store.Load();
         var current = _profiles.Items.Cast<ServerProfile>().ToList();
