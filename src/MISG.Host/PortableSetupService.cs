@@ -17,7 +17,11 @@ public static class PortableSetupService
 
         Directory.CreateDirectory(target);
         CopyDirectory(source, target);
-        var dataSource = Path.Combine(PortablePaths.Root, "data");
+        var settingsFile = Path.Combine(source, "misg.settings");
+        var dataRoot = File.Exists(settingsFile) ? File.ReadAllText(settingsFile).Trim() : PortablePaths.Root;
+        var dataSource = Path.Combine(dataRoot, "data");
+        if (!Directory.Exists(dataSource))
+            dataSource = Path.Combine(source, "data");
         if (Directory.Exists(dataSource) && !string.Equals(Path.GetFullPath(dataSource), Path.GetFullPath(Path.Combine(target, "data")), StringComparison.OrdinalIgnoreCase))
             CopyDirectory(dataSource, Path.Combine(target, "data"));
         File.WriteAllText(Path.Combine(target, "MISG-PORTABLE.ID"), "MISG Minecraft Server USB");
