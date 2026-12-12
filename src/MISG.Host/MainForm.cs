@@ -25,6 +25,9 @@ public sealed class MainForm : Form
         PortablePaths.Initialize();
         _store = PortablePaths.HasSavedDestination ? new ProfileStore(PortablePaths.Root) : null!;
         Text = "MISG Server Host";
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.ico");
+        if (File.Exists(iconPath))
+            Icon = new Icon(iconPath);
         MinimumSize = new Size(980, 650);
         Size = new Size(1180, 760);
         StartPosition = FormStartPosition.CenterScreen;
@@ -60,8 +63,22 @@ public sealed class MainForm : Form
 
         var sidebar = new Panel { Dock = DockStyle.Fill, BackColor = _panel, Padding = new Padding(18) };
         root.Controls.Add(sidebar, 0, 0);
-        sidebar.Controls.Add(new Label { Text = "MISG", Font = new Font("Segoe UI", 25, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(18, 22) });
-        sidebar.Controls.Add(new Label { Text = "MINECRAFT SERVER HOST", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(21, 64) });
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png");
+        if (File.Exists(logoPath))
+        {
+            using var source = Image.FromFile(logoPath);
+            var logo = new PictureBox
+            {
+                Image = new Bitmap(source),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Location = new Point(18, 18),
+                Size = new Size(58, 58),
+                BackColor = Color.Transparent
+            };
+            sidebar.Controls.Add(logo);
+        }
+        sidebar.Controls.Add(new Label { Text = "MISG", Font = new Font("Segoe UI", 23, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(85, 19) });
+        sidebar.Controls.Add(new Label { Text = "MINECRAFT SERVER HOST", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(88, 55) });
 
         var add = MakeButton("+  Add server", _accent, Color.White);
         add.Location = new Point(18, 112);
