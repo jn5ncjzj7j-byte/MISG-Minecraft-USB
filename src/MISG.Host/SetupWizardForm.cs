@@ -8,6 +8,8 @@ public sealed class SetupWizardForm : Form
     private readonly ComboBox _edition = new();
     private readonly ComboBox _javaSoftware = new();
     private readonly ComboBox _version = new();
+    private readonly TextBox _versionSearch = new();
+    private readonly Button _findVersions = new();
     private readonly TextBox _name = new();
     private readonly TextBox _bedrockFile = new();
     private readonly CheckBox _eula = new();
@@ -110,6 +112,20 @@ public sealed class SetupWizardForm : Form
         _version.Items.Add("Loading official Minecraft versions...");
         _version.SelectedIndex = 0;
         content.Controls.Add(_version);
+        AddLabel(content, "Find a version online or on this USB", 355, 178);
+        ConfigureTextBox(_versionSearch, "Search version, e.g. 1.21.1 or 26.4", 357, 205, 205);
+        _versionSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        content.Controls.Add(_versionSearch);
+        _findVersions.Text = "Find";
+        _findVersions.Location = new Point(570, 204);
+        _findVersions.Size = new Size(77, 36);
+        _findVersions.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _findVersions.BackColor = Color.FromArgb(55, 62, 78);
+        _findVersions.ForeColor = Color.White;
+        _findVersions.FlatStyle = FlatStyle.Flat;
+        _findVersions.FlatAppearance.BorderSize = 0;
+        _findVersions.Click += (_, _) => SearchVersionResults();
+        content.Controls.Add(_findVersions);
 
         _bedrockLabel.Text = "Bedrock server executable";
         _bedrockLabel.AutoSize = true;
@@ -186,6 +202,9 @@ public sealed class SetupWizardForm : Form
         _versionLabel.Location = new Point(rightX, 105);
         _version.Location = new Point(rightX, 135);
         _version.Width = Math.Max(180, width - rightX - 22);
+        _versionSearch.Location = new Point(rightX, 205);
+        _versionSearch.Width = Math.Max(120, width - rightX - 110);
+        _findVersions.Location = new Point(width - _findVersions.Width - 22, 204);
         _bedrockFile.Width = Math.Max(180, width - 22 - _browseBedrock.Width - 35);
         _browseBedrock.Location = new Point(width - _browseBedrock.Width - 22, 223);
         _destination.Width = Math.Max(180, width - 44);
@@ -246,6 +265,8 @@ public sealed class SetupWizardForm : Form
 
         _javaSoftware.Visible = showJava;
         _version.Visible = showJava;
+        _versionSearch.Visible = showJava;
+        _findVersions.Visible = showJava;
         _eula.Visible = showJava;
         _bedrockFile.Visible = showBedrock;
         _browseBedrock.Visible = showBedrock;
@@ -269,7 +290,7 @@ public sealed class SetupWizardForm : Form
         if (_nameEdited)
             return;
         var edition = _edition.SelectedIndex == 1 ? "Bedrock" : "Minecraft";
-        var version = _edition.SelectedIndex == 1 ? "" : " " + (_version.SelectedItem?.ToString() ?? "");
+        var version = _edition.SelectedIndex == 1 ? "" : " " + (GetSelectedVersion() ?? "");
         var software = _edition.SelectedIndex == 1 ? "" : " " + (_javaSoftware.SelectedItem?.ToString() ?? "Vanilla");
         var suggested = (edition + version + software).Trim();
         _updatingName = true;
@@ -283,17 +304,11 @@ public sealed class SetupWizardForm : Form
         {
             _status.Text = "Getting Minecraft releases from Mojang...";
             _releases = await MinecraftServerDownloader.GetReleasesAsync();
-            var selected = _version.SelectedItem?.ToString();
-            _version.BeginUpdate();
-            _version.Items.Clear();
-            foreach (var release in _releases)
-                _version.Items.Add(release.Id);
-            _version.EndUpdate();
+            SearchVersionResults();
             if (_version.Items.Count > 0)
             {
-                _version.SelectedItem = _version.Items.Contains(selected) ? selected : _version.Items[0];
                 _version.Enabled = true;
-                _status.Text = $"Loaded {_version.Items.Count} official Minecraft releases.";
+                _status.Text = $"Loaded {_releases.Count} official releases and checked USB installations.";
                 UpdateSuggestedName();
             }
             else
@@ -308,6 +323,51 @@ public sealed class SetupWizardForm : Form
             _version.Items.Add("Version list unavailable");
             _version.SelectedIndex = 0;
         }
+    }
+
+    private void SearchVersionResults()
+    {
+        var query = _versionSearch.Text.Trim();
+        var installed = _store.Load()
+            .Where(profile => profile.Edition == "Java")
+            .Select(profile => profile.MinecraftVersion)
+            .Where(version => !string.IsNullOrWhiteSpace(version))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var matches = _releases
+            .Where(release => string.IsNullOrWhiteSpace(query) || release.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Select(release => release.Id)
+            .ToList();
+        var localMatches = installed
+            .Where(version => string.IsNullOrWhiteSpace(query) || version.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var previous = GetSelectedVersion();
+        _version.BeginUpdate();
+        _version.Items.Clear();
+        foreach (var version in localMatches)
+            _version.Items.Add("USB · " + version);
+        foreach (var version in matches.Where(version => !localMatches.Contains(version, StringComparer.OrdinalIgnoreCase)))
+            _version.Items.Add("Online · " + version);
+        _version.EndUpdate();
+        var previousItem = _version.Items.Cast<string>().FirstOrDefault(item => item.EndsWith(previous ?? "\0", StringComparison.OrdinalIgnoreCase));
+        if (previousItem is not null)
+            _version.SelectedItem = previousItem;
+        else if (_version.Items.Count > 0)
+            _version.SelectedIndex = 0;
+        _version.Enabled = _version.Items.Count > 0;
+        _status.Text = _version.Items.Count == 0
+            ? "No matching versions found online or on this USB."
+            : $"Found {localMatches.Count} on USB and {matches.Count} online.";
+        UpdateSuggestedName();
+    }
+
+    private string? GetSelectedVersion()
+    {
+        var item = _version.SelectedItem?.ToString();
+        if (string.IsNullOrWhiteSpace(item))
+            return null;
+        var separator = item.IndexOf(" · ", StringComparison.Ordinal);
+        return separator >= 0 ? item[(separator + 3)..] : item;
     }
 
     private void BrowseBedrock()
@@ -344,7 +404,7 @@ public sealed class SetupWizardForm : Form
             return;
         }
 
-        if (!wantsBedrock && (_version.SelectedItem is null || !_releases.Any(item => item.Id == _version.SelectedItem.ToString())))
+        if (!wantsBedrock && (GetSelectedVersion() is null || !_releases.Any(item => item.Id == GetSelectedVersion())))
         {
             MessageBox.Show(this, "Select a Minecraft release from the official version list.", "Version required", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -371,7 +431,7 @@ public sealed class SetupWizardForm : Form
             }
             else
             {
-                var version = _version.SelectedItem!.ToString()!;
+                var version = GetSelectedVersion()!;
                 var software = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla";
                 var javaMajor = await MinecraftServerDownloader.GetRequiredJavaMajorAsync(version);
                 SetStatus($"Minecraft {version} requires Java {javaMajor}. Preparing the server download...");
@@ -404,10 +464,10 @@ public sealed class SetupWizardForm : Form
             SetStatus("Installation complete. The server has not been started.");
             DialogResult = DialogResult.OK;
             var completion = choice == 2
-                ? $"Minecraft { _version.SelectedItem } with { _javaSoftware.SelectedItem } was installed. Geyser and Floodgate still need to be installed before Bedrock players can join."
+                ? $"Minecraft {GetSelectedVersion()} with {_javaSoftware.SelectedItem} was installed. Geyser and Floodgate still need to be installed before Bedrock players can join."
                 : wantsBedrock
                     ? "The Bedrock server files were copied to your selected USB location."
-                    : $"Minecraft {_version.SelectedItem} with {_javaSoftware.SelectedItem} and the matching Java runtime are installed on your USB.";
+                    : $"Minecraft {GetSelectedVersion()} with {_javaSoftware.SelectedItem} and the matching Java runtime are installed on your USB.";
             MessageBox.Show(this, completion, "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }
