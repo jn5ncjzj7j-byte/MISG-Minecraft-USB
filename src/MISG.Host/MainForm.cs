@@ -66,10 +66,16 @@ public sealed class MainForm : Form
         add.Size = new Size(205, 44);
         add.Click += (_, _) => AddServer();
         sidebar.Controls.Add(add);
-        sidebar.Controls.Add(new Label { Text = "YOUR SERVERS", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(20, 184) });
 
-        _profiles.Location = new Point(15, 210);
-        _profiles.Size = new Size(215, 330);
+        var storage = MakeButton("Choose storage location", Color.FromArgb(55, 62, 78), Color.White);
+        storage.Location = new Point(18, 162);
+        storage.Size = new Size(205, 38);
+        storage.Click += (_, _) => ChangeStorageLocation();
+        sidebar.Controls.Add(storage);
+        sidebar.Controls.Add(new Label { Text = "YOUR SERVERS", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(20, 218) });
+
+        _profiles.Location = new Point(15, 244);
+        _profiles.Size = new Size(215, 296);
         _profiles.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _profiles.BackColor = _panel;
         _profiles.ForeColor = Color.White;
@@ -239,6 +245,40 @@ public sealed class MainForm : Form
         {
             MessageBox.Show(this, ex.Message, "Could not use this storage location", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
+        }
+    }
+
+    private void ChangeStorageLocation()
+    {
+        using var picker = new FolderBrowserDialog
+        {
+            Description = "Select the USB drive or folder where MISG should keep all server profiles, worlds, backups, downloads, and Java runtimes.",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true,
+            SelectedPath = Directory.Exists(PortablePaths.Root) ? PortablePaths.Root : Environment.GetFolderPath(Environment.SpecialFolder.MyComputer)
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        var selected = picker.SelectedPath;
+        var driveRoot = Path.GetPathRoot(selected);
+        if (driveRoot is not null && string.Equals(
+            Path.TrimEndingDirectorySeparator(selected),
+            Path.TrimEndingDirectorySeparator(driveRoot),
+            StringComparison.OrdinalIgnoreCase))
+            selected = Path.Combine(selected, "MISG-Minecraft-USB");
+
+        try
+        {
+            PortablePaths.SetRoot(selected);
+            _store = new ProfileStore(PortablePaths.Root);
+            RefreshProfiles();
+            AppendConsole("Storage location changed to: " + PortablePaths.Root);
+            MessageBox.Show(this, "MISG will now use this location for server data, worlds, downloads, backups, and Java runtimes. Existing data on another USB drive is not moved automatically.", "Storage location updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Could not change storage location", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
