@@ -10,6 +10,7 @@ public sealed class PortableSetupForm : Form
     private readonly Label _status = new();
     private readonly Button _install = new();
     private readonly Button _copy = new();
+    private readonly Button _repair = new();
 
     public PortableSetupForm()
     {
@@ -68,19 +69,25 @@ public sealed class PortableSetupForm : Form
         _status.Location = new Point(28, 354);
         Controls.Add(_status);
 
-        _install.Text = "Install this app to USB";
-        _install.SetBounds(28, 400, 230, 44);
+        _install.Text = "Install to USB";
+        _install.SetBounds(28, 400, 175, 44);
         StylePrimary(_install);
         _install.Click += (_, _) => InstallCurrentApp();
         Controls.Add(_install);
 
-        _copy.Text = "Copy USB to USB";
-        _copy.SetBounds(270, 400, 190, 44);
+        _copy.Text = "USB to USB";
+        _copy.SetBounds(212, 400, 135, 44);
         StylePrimary(_copy);
         _copy.Click += (_, _) => CopyExistingUsb();
         Controls.Add(_copy);
 
-        var close = MakeButton("Close", 475, 400, 170, 44);
+        _repair.Text = "Repair / Update";
+        _repair.SetBounds(356, 400, 145, 44);
+        StylePrimary(_repair);
+        _repair.Click += async (_, _) => await RepairInstallationAsync();
+        Controls.Add(_repair);
+
+        var close = MakeButton("Close", 510, 400, 135, 44);
         close.Click += (_, _) => Close();
         Controls.Add(close);
     }
@@ -139,6 +146,38 @@ public sealed class PortableSetupForm : Form
         {
             _status.Text = "Installation failed.";
             MessageBox.Show(this, ex.Message, "MISG USB Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private async Task RepairInstallationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_destination.Text))
+        {
+            MessageBox.Show(this, "Choose the USB drive that contains the MISG folder first.");
+            return;
+        }
+
+        var installation = Path.Combine(_destination.Text, "MISG");
+        _repair.Enabled = false;
+        _install.Enabled = false;
+        _copy.Enabled = false;
+        try
+        {
+            _status.Text = "Preparing verified repair...";
+            await PortableRepairService.RepairFromLatestReleaseAsync(installation, message => BeginInvoke(new Action(() => _status.Text = message)));
+            _status.Text = "MISG repair completed.";
+            MessageBox.Show(this, "MISG application files were repaired or updated. Existing server data, worlds, runtimes, tools, and backups were preserved.", "Repair complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Repair could not be completed.";
+            MessageBox.Show(this, ex.Message, "MISG USB Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _repair.Enabled = true;
+            _install.Enabled = true;
+            _copy.Enabled = true;
         }
     }
 
