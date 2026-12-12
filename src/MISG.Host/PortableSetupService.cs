@@ -1,4 +1,6 @@
-using System.Runtime.InteropServices;\n\nnamespace MISG.Host;
+using System.Runtime.InteropServices;
+
+namespace MISG.Host;
 
 public static class PortableSetupService
 {
