@@ -498,6 +498,13 @@ public sealed class SetupWizardForm : Form
                 _store.Create(profile, downloadedFile);
                 _progress.Value = 70;
 
+                if (choice == 2)
+                {
+                    var serverDirectory = _store.GetDirectory(profile);
+                    await CrossplayInstaller.InstallAsync(serverDirectory, software, version, SetStatus);
+                    _progress.Value = 88;
+                }
+
                 await JavaRuntimeManager.EnsureRuntimeAsync(javaMajor, SetStatus);
                 _progress.Value = 100;
             }
@@ -505,7 +512,7 @@ public sealed class SetupWizardForm : Form
             SetStatus("Installation complete. The server has not been started.");
             DialogResult = DialogResult.OK;
             var completion = choice == 2
-                ? $"Minecraft {GetSelectedVersion()} with {_javaSoftware.SelectedItem} was installed. Geyser and Floodgate still need to be installed before Bedrock players can join."
+                ? $"Minecraft {GetSelectedVersion()} with {_javaSoftware.SelectedItem}, Geyser, Floodgate, and the matching Java runtime were installed. Bedrock connections use UDP port 19132; configure your network or tunnel to forward UDP traffic to this port."
                 : wantsBedrock
                     ? "The Bedrock server files were copied to your selected USB location."
                     : $"Minecraft {GetSelectedVersion()} with {_javaSoftware.SelectedItem} and the matching Java runtime are installed on your USB.";
