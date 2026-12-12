@@ -185,6 +185,11 @@ public sealed class MainForm : Form
         playitButton.Click += (_, _) => { using var setup = new PlayitSetupForm(); setup.ShowDialog(this); };
         actions.Controls.Add(playitButton);
 
+        var usbSetupButton = MakeButton("USB Setup / Copy", Color.FromArgb(55, 62, 78), Color.White);
+        usbSetupButton.Size = new Size(155, 42);
+        usbSetupButton.Click += (_, _) => { using var setup = new PortableSetupForm(); setup.ShowDialog(this); };
+        actions.Controls.Add(usbSetupButton);
+
         var serverMenu = new ContextMenuStrip();
         serverMenu.Items.Add("Rename", null, (_, _) => RenameSelectedServer());
         serverMenu.Items.Add("Duplicate", null, (_, _) => DuplicateSelectedServer());
