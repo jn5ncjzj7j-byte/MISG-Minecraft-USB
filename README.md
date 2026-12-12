@@ -93,13 +93,13 @@ When Both editions is selected, MISG creates a Java Paper or Fabric server and i
 
 - Java: downloads Vanilla, Paper, or Fabric server JARs for a selected official release and launches them with the matching USB-local Java runtime.
 - Bedrock: imports the Windows dedicated-server executable and launches it.
-- Both: creates one Java server profile, with Paper or Fabric selected for the intended Geyser-based Bedrock crossplay configuration. This build records the crossplay preference but does not yet download or install Geyser/Floodgate, so crossplay is not ready until that integration is implemented.
+- Both: creates one Java server profile and automatically installs Geyser and Floodgate. Paper receives the Spigot-compatible plugins; Fabric receives the Fabric mods and Fabric API. Geyser is configured for Floodgate authentication and Bedrock UDP port 19132.
 
 MISG does not bundle Minecraft server binaries. Obtain server software from its official publisher and comply with its terms.
 
 ## Security and networking
 
-A server may be reachable by other devices on your local network. Only share your address with people you trust. Router port forwarding is not configured automatically. An optional Playit onboarding screen explains how Playit can provide a public connection address without router port forwarding. Playit must be installed and configured separately. Windows Firewall may ask for permission when a server starts.
+A server may be reachable by other devices on your local network. Only share your address with people you trust. Router port forwarding is not configured automatically. An optional Playit onboarding screen explains how Playit can provide a public connection address without router port forwarding. MISG can download and launch the official signed Playit Windows agent into the USB tools folder. Users still need to sign in and configure their own Playit tunnel in the agent. Windows Firewall may ask for permission when a server starts.
 
 ## Build
 
