@@ -33,6 +33,9 @@ public sealed class SetupWizardForm : Form
     {
         _store = store;
         Text = "MISG Minecraft Server Setup";
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.ico");
+        if (File.Exists(iconPath))
+            Icon = new Icon(iconPath);
         Size = new Size(760, 650);
         MinimumSize = new Size(640, 590);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -47,19 +50,32 @@ public sealed class SetupWizardForm : Form
 
     private void BuildLayout()
     {
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png");
+        if (File.Exists(logoPath))
+        {
+            using var source = Image.FromFile(logoPath);
+            Controls.Add(new PictureBox
+            {
+                Image = new Bitmap(source),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Location = new Point(28, 20),
+                Size = new Size(58, 58),
+                BackColor = Color.Transparent
+            });
+        }
         Controls.Add(new Label
         {
             Text = "Create your Minecraft server",
             Font = new Font("Segoe UI", 23, FontStyle.Bold),
             AutoSize = true,
-            Location = new Point(28, 22)
+            Location = new Point(100, 22)
         });
         Controls.Add(new Label
         {
             Text = "MISG downloads supported server software and stores everything in your selected USB location.",
             ForeColor = Color.FromArgb(165, 175, 195),
             AutoSize = true,
-            Location = new Point(31, 65)
+            Location = new Point(103, 65)
         });
 
         var content = new Panel
