@@ -10,6 +10,7 @@ public sealed class SetupWizardForm : Form
     private readonly ComboBox _version = new();
     private readonly TextBox _versionSearch = new();
     private readonly Button _findVersions = new();
+    private readonly Label _versionSearchLabel = new();
     private readonly TextBox _name = new();
     private readonly TextBox _bedrockFile = new();
     private readonly CheckBox _eula = new();
@@ -112,7 +113,12 @@ public sealed class SetupWizardForm : Form
         _version.Items.Add("Loading official Minecraft versions...");
         _version.SelectedIndex = 0;
         content.Controls.Add(_version);
-        AddLabel(content, "Find a version online or on this USB", 355, 178);
+        _versionSearchLabel.Text = "Find a version online or on this USB";
+        _versionSearchLabel.AutoSize = true;
+        _versionSearchLabel.Location = new Point(355, 178);
+        _versionSearchLabel.ForeColor = Color.FromArgb(205, 215, 230);
+        _versionSearchLabel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        content.Controls.Add(_versionSearchLabel);
         ConfigureTextBox(_versionSearch, "Search version, e.g. 1.21.1 or 26.4", 357, 205, 205);
         _versionSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         content.Controls.Add(_versionSearch);
@@ -266,6 +272,7 @@ public sealed class SetupWizardForm : Form
         _javaSoftware.Visible = showJava;
         _version.Visible = showJava;
         _versionSearch.Visible = showJava;
+        _versionSearchLabel.Visible = showJava;
         _findVersions.Visible = showJava;
         _eula.Visible = showJava;
         _bedrockFile.Visible = showBedrock;
