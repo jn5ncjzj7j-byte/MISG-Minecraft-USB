@@ -430,7 +430,8 @@ public sealed class MainForm : Form
             _consoleInputStart = _console.TextLength;
             if (command.Length > 0)
                 SendServerCommand(command);
-            AppendConsolePrompt();
+            else
+                AppendConsolePrompt();
             return;
         }
         if (e.KeyCode == Keys.Back && _console.SelectionStart <= _consoleInputStart)
