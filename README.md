@@ -8,7 +8,7 @@ The Windows download contains a single-file bootstrap installer named `MISG.Setu
 
 The installed `MISG.Host.exe` manages Minecraft servers. The setup application can also copy an existing MISG USB to another USB, repair or update an installation, and create Desktop, Start Menu, and USB shortcuts. Desktop and Start Menu launchers search removable drive letters for the MISG marker, so they can find the installation after Windows changes its drive letter.
 
-On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes. Java setup downloads supported Vanilla, Paper, or Fabric server files and the matching portable Java runtime. Both editions creates a Java Paper or Fabric profile and downloads Geyser and Floodgate. Standalone Bedrock server setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic standalone Bedrock package downloads are not implemented. The Java setup requires explicit EULA acceptance. MISG does not silently execute when a USB is inserted; the user must open the launcher.
+On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes. Java setup downloads supported Vanilla, Paper, or Fabric server files and the matching portable Java runtime. Both editions creates a Java Paper or Fabric profile and downloads Geyser and Floodgate. Standalone Bedrock server setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic standalone Bedrock package downloads are not implemented. The Java setup requires explicit EULA acceptance. The optional automation system lets users right-click one server profile and set it as the single automatic server. The Settings window can enable or disable automatic server startup and add MISG to the current Windows user's Startup folder. While MISG is running in the background, it checks connected drives for the MISG USB marker and starts the selected server when the USB is detected. USB insertion detection requires MISG to already be running; Windows does not allow a portable USB application to launch itself from a drive that has not yet been opened.
 
 ## Requirements
 
@@ -87,6 +87,10 @@ dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-con
 - [x] USB-to-USB copy
 - [x] Desktop, Start Menu, and USB launchers with drive-letter discovery
 - [x] Tagged release package publishing
+- [x] One selected automatic server profile
+- [x] In-app automation settings and background tray mode
+- [x] Windows sign-in startup shortcut
+- [x] USB detection while MISG is running
 - [ ] Automatic official Bedrock server downloads
 - [ ] Additional Java server software installers
 - [ ] Server properties editor
