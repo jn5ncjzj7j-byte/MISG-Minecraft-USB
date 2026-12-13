@@ -280,6 +280,7 @@ public sealed class MainForm : Form
         settings.AutomaticServerId = profile.Id;
         AutomationSettings.Save(PortablePaths.Root, settings);
         _autoStartAttempted = false;
+        UpdateSelection();
         AppendConsole("Automatic server set to " + profile.Name + ".");
         MessageBox.Show(this, profile.Name + " is now the only automatic server. Selecting another version will replace this one.", "Automatic server selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -525,7 +526,9 @@ public sealed class MainForm : Form
     private void UpdateSelection()
     {
         var profile = _profiles.SelectedItem as ServerProfile;
-        _selectedName.Text = profile is null ? "No server selected" : profile.Name + "  ·  " + profile.Edition;
+        var automaticId = PortablePaths.HasSavedDestination ? AutomationSettings.Load(PortablePaths.Root).AutomaticServerId : "";
+        var automaticLabel = profile is not null && profile.Id == automaticId ? "  ·  AUTO" : "";
+        _selectedName.Text = profile is null ? "No server selected" : profile.Name + "  ·  " + profile.Edition + automaticLabel;
         var running = profile is not null && IsRunning(profile);
         _start.Enabled = profile is not null && !running;
         _stop.Enabled = running;
