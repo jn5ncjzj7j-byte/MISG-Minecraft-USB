@@ -20,9 +20,9 @@ On first setup, MISG asks where to store server profiles, worlds, backups, downl
 |---|---|
 | 2 GB free space | Minimum starting point for the app and a small, fresh server. Larger worlds or extra software may need more. |
 | 8 GB free space or more | Recommended for normal use with a server and some world data. |
+| 16 GB free space or more | Best choice for Java and Bedrock, multiple profiles, larger worlds, plugins, mods, or backups. |
 
 The installer displays this requirement before installation. These are free-space guidelines, not a guarantee that every server configuration will fit.
-| 16 GB or more | Best choice for Java and Bedrock, multiple profiles, larger worlds, plugins, mods, or backups. |
 
 Use a USB 3.0 or faster drive. A portable SSD is preferable for large worlds and frequent writes.
 
