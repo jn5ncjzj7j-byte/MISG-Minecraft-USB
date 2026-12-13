@@ -34,6 +34,7 @@ internal sealed class SetupBootstrapForm : Form
         Controls.Add(new Label { Text = "MISG USB Setup", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true, Location = new Point(28, 28) });
         Controls.Add(new Label { Text = "Download and install MISG directly to your USB drive.", ForeColor = Color.Silver, AutoSize = true, Location = new Point(30, 82) });
         Controls.Add(new Label { Text = "Choose USB destination", AutoSize = true, Location = new Point(30, 132) });
+        Controls.Add(new Label { Text = "USB space: at least 2 GB free (small setup); 8 GB free or more is recommended. Large worlds, mods and backups need extra space.", ForeColor = Color.FromArgb(255, 205, 120), AutoSize = false, Location = new Point(30, 105), Size = new Size(560, 40) });
 
         _destination.SetBounds(30, 160, 435, 36);
         _destination.ReadOnly = true;
