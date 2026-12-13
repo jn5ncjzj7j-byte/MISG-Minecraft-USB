@@ -14,14 +14,20 @@ public sealed class MainForm : Form
     private readonly Button _stop = new();
     private int _consoleInputStart;
     private readonly Button _modsButton = new();
+    private readonly Button _settingsButton = new();
+    private readonly NotifyIcon _trayIcon = new();
+    private readonly System.Windows.Forms.Timer _automationTimer = new();
+    private bool _autoStartAttempted;
+    private bool _backgroundLaunch;
     private readonly System.Windows.Forms.Timer _refreshTimer = new();
     private readonly CheckBox _eula = new();
     private readonly Color _background = Color.FromArgb(14, 17, 24);
     private readonly Color _panel = Color.FromArgb(23, 28, 39);
     private readonly Color _accent = Color.FromArgb(105, 92, 255);
 
-    public MainForm()
+    public MainForm(bool backgroundLaunch = false)
     {
+        _backgroundLaunch = backgroundLaunch;
         PortablePaths.Initialize();
         _store = PortablePaths.HasSavedDestination ? new ProfileStore(PortablePaths.Root) : null!;
         Text = "MISG Server Host";
@@ -41,7 +47,11 @@ public sealed class MainForm : Form
         _refreshTimer.Interval = 2000;
         _refreshTimer.Tick += (_, _) => RefreshProfiles();
         _refreshTimer.Start();
-        FormClosed += (_, _) => _refreshTimer.Dispose();
+        FormClosed += (_, _) => { _refreshTimer.Dispose(); _automationTimer.Dispose(); _trayIcon.Dispose(); };
+        _automationTimer.Interval = 2500;
+        _automationTimer.Tick += (_, _) => CheckAutomaticServer();
+        _automationTimer.Start();
+        ConfigureTray();
         AppendConsole("MISG Server Host ready.");
         AppendConsole("Portable data location: " + PortablePaths.Root);
         Shown += (_, _) =>
@@ -49,8 +59,10 @@ public sealed class MainForm : Form
             if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
                 return;
             RefreshProfiles();
-            if (_profiles.Items.Count == 0)
+            if (_profiles.Items.Count == 0 && !_backgroundLaunch)
                 AddServer();
+            if (_backgroundLaunch)
+                HideToTray();
         };
     }
 
@@ -91,10 +103,19 @@ public sealed class MainForm : Form
         storage.Size = new Size(205, 38);
         storage.Click += (_, _) => ChangeStorageLocation();
         sidebar.Controls.Add(storage);
-        sidebar.Controls.Add(new Label { Text = "YOUR SERVERS", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(20, 218) });
+        _settingsButton.Text = "⚙  Settings";
+        _settingsButton.Location = new Point(18, 204);
+        _settingsButton.Size = new Size(205, 38);
+        _settingsButton.BackColor = Color.FromArgb(55, 62, 78);
+        _settingsButton.ForeColor = Color.White;
+        _settingsButton.FlatStyle = FlatStyle.Flat;
+        _settingsButton.FlatAppearance.BorderSize = 0;
+        _settingsButton.Click += (_, _) => OpenAutomationSettings();
+        sidebar.Controls.Add(_settingsButton);
+        sidebar.Controls.Add(new Label { Text = "YOUR SERVERS", ForeColor = Color.FromArgb(150, 160, 180), Font = new Font("Segoe UI", 8, FontStyle.Bold), AutoSize = true, Location = new Point(20, 252) });
 
-        _profiles.Location = new Point(15, 244);
-        _profiles.Size = new Size(215, 296);
+        _profiles.Location = new Point(15, 278);
+        _profiles.Size = new Size(215, 262);
         _profiles.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _profiles.BackColor = _panel;
         _profiles.ForeColor = Color.White;
@@ -191,6 +212,7 @@ public sealed class MainForm : Form
         actions.Controls.Add(usbSetupButton);
 
         var serverMenu = new ContextMenuStrip();
+        serverMenu.Items.Add("Set as automatic server", null, (_, _) => SetAutomaticServer());
         serverMenu.Items.Add("Rename", null, (_, _) => RenameSelectedServer());
         serverMenu.Items.Add("Duplicate", null, (_, _) => DuplicateSelectedServer());
         serverMenu.Items.Add("Open server folder", null, (_, _) => OpenSelectedServerFolder());
@@ -211,6 +233,129 @@ public sealed class MainForm : Form
                     _profiles.SelectedIndex = index;
             }
         };
+    }
+
+
+    private void ConfigureTray()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open MISG", null, (_, _) => ShowFromTray());
+        menu.Items.Add("Exit MISG", null, (_, _) => { _trayIcon.Visible = false; Application.Exit(); });
+        _trayIcon.Text = "MISG Minecraft Server USB";
+        _trayIcon.Icon = Icon ?? SystemIcons.Application;
+        _trayIcon.ContextMenuStrip = menu;
+        _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+    }
+
+    private void HideToTray()
+    {
+        _trayIcon.Visible = true;
+        Hide();
+    }
+
+    private void ShowFromTray()
+    {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+        _trayIcon.Visible = true;
+    }
+
+    private void OpenAutomationSettings()
+    {
+        using var dialog = new AutomationSettingsForm();
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _autoStartAttempted = false;
+            AppendConsole("Automation settings saved.");
+            CheckAutomaticServer();
+        }
+    }
+
+    private void SetAutomaticServer()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        var settings = AutomationSettings.Load(PortablePaths.Root);
+        settings.AutomaticServerId = profile.Id;
+        AutomationSettings.Save(PortablePaths.Root, settings);
+        _autoStartAttempted = false;
+        AppendConsole("Automatic server set to " + profile.Name + ".");
+        MessageBox.Show(this, profile.Name + " is now the only automatic server. Selecting another version will replace this one.", "Automatic server selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void CheckAutomaticServer()
+    {
+        try
+        {
+            var connectedRoot = FindConnectedMisgRoot();
+            if (connectedRoot is null)
+            {
+                _autoStartAttempted = false;
+                return;
+            }
+
+            if (!string.Equals(Path.GetFullPath(PortablePaths.Root), Path.GetFullPath(connectedRoot), StringComparison.OrdinalIgnoreCase))
+            {
+                PortablePaths.SetRoot(connectedRoot);
+                _store = new ProfileStore(PortablePaths.Root);
+                RefreshProfiles();
+                _autoStartAttempted = false;
+            }
+
+            var settings = AutomationSettings.Load(PortablePaths.Root);
+            if (!settings.Enabled || string.IsNullOrWhiteSpace(settings.AutomaticServerId) || _autoStartAttempted)
+                return;
+
+            var profile = _store.Load().FirstOrDefault(item => item.Id == settings.AutomaticServerId);
+            if (profile is null)
+                return;
+            if (IsRunning(profile))
+            {
+                _autoStartAttempted = true;
+                return;
+            }
+
+            _autoStartAttempted = true;
+            _profiles.SelectedItem = _profiles.Items.Cast<ServerProfile>().FirstOrDefault(item => item.Id == profile.Id);
+            StartServer();
+        }
+        catch (Exception ex)
+        {
+            AppendConsole("Automatic startup check: " + ex.Message);
+        }
+    }
+
+    private static string? FindConnectedMisgRoot()
+    {
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (!drive.IsReady)
+                    continue;
+                var candidate = Path.Combine(drive.RootDirectory.FullName, "MISG");
+                if (File.Exists(Path.Combine(candidate, "MISG-PORTABLE.ID")) &&
+                    File.Exists(Path.Combine(candidate, "MISG.Host.exe")))
+                    return candidate;
+            }
+            catch
+            {
+            }
+        }
+        return null;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        var settings = PortablePaths.HasSavedDestination ? AutomationSettings.Load(PortablePaths.Root) : new AutomationSettings();
+        if (e.CloseReason == CloseReason.UserClosing && (settings.Enabled || settings.RunAtWindowsStartup))
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+        base.OnFormClosing(e);
     }
 
     private Button MakeButton(string text, Color back, Color fore) => new()
