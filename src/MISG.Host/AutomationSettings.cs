@@ -40,12 +40,22 @@ public sealed class AutomationSettings
         var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         Directory.CreateDirectory(startup);
         var shortcutPath = Path.Combine(startup, "MISG USB Automation.lnk");
+        var localDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MISG");
+        var agentPath = Path.Combine(localDirectory, "MISG.Agent.exe");
+
         if (!enabled)
         {
             if (File.Exists(shortcutPath))
                 File.Delete(shortcutPath);
             return;
         }
+
+        var bundledAgent = Path.Combine(AppContext.BaseDirectory, "MISG.Agent.exe");
+        if (!File.Exists(bundledAgent))
+            throw new FileNotFoundException("The MISG USB monitor is missing from this installation.", bundledAgent);
+
+        Directory.CreateDirectory(localDirectory);
+        File.Copy(bundledAgent, agentPath, true);
 
         var shellType = Type.GetTypeFromProgID("WScript.Shell");
         if (shellType is null)
@@ -56,10 +66,9 @@ public sealed class AutomationSettings
         try
         {
             dynamic shortcut = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath })!;
-            shortcut.TargetPath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "MISG.Host.exe");
-            shortcut.Arguments = "--background";
-            shortcut.WorkingDirectory = AppContext.BaseDirectory;
-            shortcut.Description = "Start MISG USB automation after Windows sign-in";
+            shortcut.TargetPath = agentPath;
+            shortcut.WorkingDirectory = localDirectory;
+            shortcut.Description = "Detect MISG USB drives and start the selected Minecraft server";
             shortcut.Save();
         }
         finally
