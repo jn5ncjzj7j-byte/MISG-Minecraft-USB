@@ -23,6 +23,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: Publish portable MISG server app
         run: dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Publish Windows USB automation agent
+        run: dotnet publish src/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
       - name: Publish standalone MISG USB setup app
         run: dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
       - name: Verify published app files
@@ -30,6 +32,7 @@ jobs:
         run: |
           $required = @(
             "publish/MISG.Host.exe",
+            "publish/MISG.Agent.exe",
             "publish/Assets/logo.png",
             "publish/Assets/logo.ico",
             "setup-publish/MISG.Setup.exe"
