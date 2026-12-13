@@ -4,69 +4,52 @@ A portable Windows application for hosting Minecraft Java Edition, Bedrock Editi
 
 ## Current status
 
-The Windows build includes two applications: `MISG.Setup.exe` for installing, copying, repairing, and updating a USB installation, and `MISG.Host.exe` for managing Minecraft servers. The graphical USB setup can install the complete app folder to a USB drive, copy an existing MISG USB to another drive, and create desktop, Start Menu, and USB launch shortcuts. Desktop and Start Menu launchers search removable drive letters for the MISG marker, so they continue to find the installation after Windows changes its drive letter. On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes; the selected destination is remembered and can be a folder on a USB drive. Java setup loads the official Minecraft release list, downloads the selected Vanilla, Paper, or Fabric server automatically, reads the required Java major version from Mojang version metadata, and downloads the matching portable Java runtime. Both editions creates a Java Paper or Fabric profile and automatically downloads the matching Geyser and Floodgate components. Fabric crossplay also downloads the matching Fabric API. MISG configures Geyser to use Floodgate authentication and the default Bedrock UDP port 19132. Standalone Bedrock server setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic standalone Bedrock package downloads are not implemented. The Java setup requires an explicit EULA acceptance and then writes eula=true into that server's eula.txt file. After installation, MISG displays an optional Playit onboarding screen with buttons explaining Playit, opening setup instructions, and opening the official download page. Installation never starts the Minecraft server automatically; the user must start it from the dashboard. Playit is a separate third-party service and is not installed or configured automatically by MISG. Automatic Java server downloads are available for Vanilla, Paper, and Fabric. Geyser/Floodgate components are downloaded from the official GeyserMC download service during crossplay setup.
+The Windows download contains a single-file bootstrap installer named `MISG.Setup.exe`. Run it, choose a USB destination, and select Download and Install. The installer downloads the latest published MISG package in the background, verifies its SHA-256 checksum, extracts it temporarily, and installs the complete MISG application to the USB. Users do not need to download or extract the ZIP manually. The USB contains `MISG.Host.exe` and all required application assets after installation.
 
-For Java Edition, MISG is designed to download a matching Eclipse Temurin Java runtime and keep it inside the USB drive. The host PC does not need a separate Java installation. Java runtimes are stored in `data/runtimes` and reused by compatible server profiles.
+The installed `MISG.Host.exe` manages Minecraft servers. The setup application can also copy an existing MISG USB to another USB, repair or update an installation, and create Desktop, Start Menu, and USB shortcuts. Desktop and Start Menu launchers search removable drive letters for the MISG marker, so they can find the installation after Windows changes its drive letter.
 
-The USB setup includes a Repair / Update action. Tagged GitHub releases publish a Windows x64 package with a SHA-256 checksum; the repair action downloads the latest release, verifies the package before changing files, and preserves the existing `data` and `tools` folders. A tagged release must exist before online repair can be used. The repair action should be run from `MISG.Setup.exe`, not from a running `MISG.Host.exe`, because Windows locks the currently running host executable.
-
-MISG does not silently execute when a USB is inserted. Windows requires the user to open the launcher. Keep the USB connected while a server is running.
+On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes. Java setup downloads supported Vanilla, Paper, or Fabric server files and the matching portable Java runtime. Both editions creates a Java Paper or Fabric profile and downloads Geyser and Floodgate. Standalone Bedrock server setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic standalone Bedrock package downloads are not implemented. The Java setup requires explicit EULA acceptance. MISG does not silently execute when a USB is inserted; the user must open the launcher.
 
 ## Requirements
 
 ### USB drive space
 
-These are planning estimates, not hard limits. Actual usage depends on the Minecraft version, server software, world size, plugins, mods, and backups.
-
 | USB capacity | Recommendation |
 |---|---|
-| 2 GB | Bare minimum for the launcher, one edition, and a small fresh server. Very little room for worlds or backups. |
+| 2 GB | Bare minimum for one small fresh server. |
 | 8 GB | Recommended minimum for normal use with one server and some world data. |
-| 16 GB or more | Best choice if you want Java and Bedrock, multiple server profiles, larger worlds, plugins, or backups. |
+| 16 GB or more | Best choice for Java and Bedrock, multiple profiles, larger worlds, plugins, mods, or backups. |
 
-Use a USB 3.0 or faster drive for better loading and world-save performance. A quality USB flash drive or portable SSD is preferable to a very slow drive. Leave free space for world growth; worlds and backups can become much larger over time. If you host both editions, allow extra space for each server and its world.
+Use a USB 3.0 or faster drive. A portable SSD is preferable for large worlds and frequent writes.
 
 ### Host PC specifications
 
-| Component | Minimum for a small server | Recommended |
+| Component | Minimum | Recommended |
 |---|---|---|
 | Operating system | Windows 10/11, 64-bit | Windows 11, 64-bit |
 | CPU | Modern 2-core CPU | Modern 4-core CPU or better |
-| RAM | 4 GB system RAM | 8–16 GB system RAM |
+| RAM | 4 GB | 8–16 GB |
 | Storage | USB drive with free space | USB 3.0 or portable SSD |
-| Network | Stable internet or local network | Wired Ethernet connection |
+| Network | Stable internet or local network | Wired Ethernet |
 
-These are general starting points for a small server, not guarantees. More players, view distance, mods, plugins, and world generation need more CPU and memory. Hosting Java and Bedrock at the same time needs additional resources. The PC must stay powered on and connected to the network while people play.
+## Download and install
 
-The current Java launcher settings allocate 1 GB minimum and 2 GB maximum heap to the Java server. The operating system and other apps need additional RAM. A PC with only 4 GB total RAM may struggle, so 8 GB or more is strongly recommended.
+1. Download only `MISG.Setup.exe` from the latest GitHub Actions build artifact or versioned GitHub Release.
+2. Run `MISG.Setup.exe` on a Windows x64 PC.
+3. Choose the USB drive and press **Download and Install**.
+4. The setup downloads and verifies the application package automatically. It uses a temporary folder on the PC and removes it after installation.
+5. Open MISG from the USB or use the shortcut you selected.
 
-### Software and setup
-
-- Windows 10 or Windows 11 (x64)
-- Internet connection for the first Java runtime download and server-file acquisition
-- Java Edition: MISG downloads supported Vanilla, Paper, or Fabric server files and the matching Java runtime
-- Bedrock Edition: the official Bedrock Dedicated Server package for Windows
-- Windows Firewall permission for the server network connection, when prompted
-
-After the required files and Java runtime are on the USB, Java hosting can run without a separate Java installation on the PC. The first download still requires internet access.
-
-## Run from source
-
-1. Install the .NET 8 SDK.
-2. Open a terminal in the repository.
-3. Run `dotnet run --project src/MISG.Host/MISG.Host.csproj`.
-
-## Download a Windows build
-
-Pushes to `main` and pull requests run the Windows x64 build and upload a GitHub Actions artifact named `MISG-Minecraft-USB-Windows-x64`. Pushing a version tag such as `v1.0.0` also creates a GitHub Release containing `MISG-Minecraft-USB-Windows-x64.zip` and `SHA256SUMS.txt`. Extract the package and run `MISG.Setup.exe` to install MISG onto a USB drive.
+A versioned GitHub Release must be published for the bootstrap installer to find the latest package. The installer requires an internet connection for the initial download. It does not need administrator access for a normal user-writable USB folder.
 
 ## Portable USB layout
 
-The application stores its data beside the executable:
+The application and its data are stored on the USB:
 
 ```
-MISG-MINECRAFT/
+MISG/
   MISG.Host.exe
+  MISG-PORTABLE.ID
   data/
     profiles/
     runtimes/
@@ -77,62 +60,37 @@ MISG-MINECRAFT/
 
 Stop the server and wait for it to exit before ejecting the USB.
 
-## Java runtime compatibility
+## Server software
 
-MISG chooses a Java runtime major version from the Minecraft version entered for the Java profile:
-
-- MISG reads the required Java major version from each selected release's Mojang version metadata. For example, Minecraft 26.4 uses Java 25; newer releases can change this requirement.
-
-The runtime is downloaded from the Eclipse Adoptium API for Windows x64. The first download requires internet access. After it is stored on the USB, that runtime can be reused offline on compatible Windows x64 computers.
-
-## Bedrock crossplay setup
-
-When Both editions is selected, MISG creates a Java Paper or Fabric server and installs the matching Geyser and Floodgate components. Fabric profiles also receive Fabric API. Geyser is configured to use Floodgate authentication and listen on UDP port 19132. Players connecting from Bedrock need a reachable UDP endpoint; a Java-only TCP tunnel is not sufficient. Geyser's current compatibility requirements can change, so check the official [Geyser setup guide](https://geysermc.org/wiki/geyser/setup/) if the server version is older than the current supported Java protocol. Fabric API is required by Geyser on Fabric, as documented in the [Geyser FAQ](https://github.com/GeyserMC/GeyserWiki/blob/master/_data/faq.yml).
-
-## Supported server types
-
-- Java: downloads Vanilla, Paper, or Fabric server JARs for a selected official release and launches them with the matching USB-local Java runtime.
-- Bedrock: imports the Windows dedicated-server executable and launches it.
-- Both: creates one Java server profile and automatically installs Geyser and Floodgate. Paper receives the Spigot-compatible plugins; Fabric receives the Fabric mods and Fabric API. Geyser is configured for Floodgate authentication and Bedrock UDP port 19132.
+- Java: downloads supported Vanilla, Paper, or Fabric server files and a matching USB-local Java runtime.
+- Bedrock: imports an extracted official Bedrock Dedicated Server folder.
+- Both: creates a Java Paper or Fabric profile and installs Geyser and Floodgate for Bedrock crossplay.
 
 MISG does not bundle Minecraft server binaries. Obtain server software from its official publisher and comply with its terms.
 
-## Security and networking
+## Networking and Playit
 
-A server may be reachable by other devices on your local network. Only share your address with people you trust. Router port forwarding is not configured automatically. An optional Playit onboarding screen explains how Playit can provide a public connection address without router port forwarding. MISG can download and launch the official signed Playit Windows agent into the USB tools folder. Users still need to sign in and configure their own Playit tunnel in the agent. Windows Firewall may ask for permission when a server starts.
+A server may be reachable by other devices on the local network. Router port forwarding is not configured automatically. The optional Playit onboarding explains how to use the third-party service; users still need to sign in and configure their own tunnel. Windows Firewall may ask for permission when a server starts.
 
 ## Build
 
 ```powershell
 dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
 ```
 
 ## Roadmap
 
-- [x] Portable data directory
-- [x] Java / Bedrock / Both selection
-- [x] Download Vanilla, Paper, and Fabric Java servers
-- [x] Select and remember USB storage destination
-- [x] Load official Minecraft release versions
-- [x] Read Java runtime requirements from Mojang metadata
-- [x] Record EULA acceptance during setup
-- [x] Start and stop server processes
-- [x] Live console output
-- [x] USB-local Java runtime manager
-- [x] Separate graphical USB setup application
-- [x] USB-to-USB installation copy
+- [x] Single-file bootstrap installer
+- [x] Automatic package download and SHA-256 verification
+- [x] Install complete application to USB
+- [x] USB-to-USB copy
 - [x] Desktop, Start Menu, and USB launchers with drive-letter discovery
-- [x] Tagged-release package publishing with SHA-256 verification
-- [x] Verified application repair/update while preserving server data
-- [x] Automatic Geyser and Floodgate downloads for Paper and Fabric crossplay
-- [x] Fabric API download for Fabric crossplay
-- [x] Geyser and Floodgate installation/configuration for Paper and Fabric crossplay
+- [x] Tagged release package publishing
 - [ ] Automatic official Bedrock server downloads
-- [ ] Additional Java server software installers (Purpur, Spigot, Forge, NeoForge, Quilt)
+- [ ] Additional Java server software installers
 - [ ] Server properties editor
-- [ ] Scheduled and one-click world backups
-- [ ] Resource usage and player status
-- [ ] Automated USB safe-eject workflow
+- [ ] Scheduled world backups
 
 ## Disclaimer
 
