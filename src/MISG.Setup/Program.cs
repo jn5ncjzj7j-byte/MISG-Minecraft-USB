@@ -1,4 +1,4 @@
-using MISG.Host;
+using MISG.Setup;
 
 namespace MISG.Setup;
 
@@ -8,6 +8,6 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new PortableSetupForm());
+        Application.Run(new SetupBootstrapForm());
     }
 }
