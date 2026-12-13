@@ -24,15 +24,15 @@ jobs:
       - name: Publish portable MISG server app
         run: dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
       - name: Publish standalone MISG USB setup app
-        run: dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+        run: dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
       - name: Verify published app files
         shell: pwsh
         run: |
           $required = @(
             "publish/MISG.Host.exe",
-            "publish/MISG.Setup.exe",
             "publish/Assets/logo.png",
-            "publish/Assets/logo.ico"
+            "publish/Assets/logo.ico",
+            "setup-publish/MISG.Setup.exe"
           )
           foreach ($path in $required) {
             if (!(Test-Path $path)) {
@@ -45,11 +45,12 @@ jobs:
           Compress-Archive -Path publish/* -DestinationPath MISG-Minecraft-USB-Windows-x64.zip -CompressionLevel Optimal
           $hash = (Get-FileHash MISG-Minecraft-USB-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  MISG-Minecraft-USB-Windows-x64.zip" | Set-Content SHA256SUMS.txt -Encoding ascii
-      - name: Upload build artifact
+      - name: Upload standalone setup and build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MISG-Minecraft-USB-Windows-x64
+          name: MISG-Windows-Setup-and-Package
           path: |
+            setup-publish/MISG.Setup.exe
             MISG-Minecraft-USB-Windows-x64.zip
             SHA256SUMS.txt
             publish/
@@ -59,5 +60,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
+            setup-publish/MISG.Setup.exe
             MISG-Minecraft-USB-Windows-x64.zip
             SHA256SUMS.txt
