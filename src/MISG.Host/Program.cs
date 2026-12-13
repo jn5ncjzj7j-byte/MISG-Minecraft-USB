@@ -3,9 +3,10 @@ namespace MISG.Host;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm());
+        var backgroundLaunch = args.Any(arg => arg.Equals("--background", StringComparison.OrdinalIgnoreCase));
+        Application.Run(new MainForm(backgroundLaunch));
     }
 }
