@@ -20,8 +20,8 @@ internal sealed class SetupBootstrapForm : Form
     public SetupBootstrapForm()
     {
         Text = "MISG USB Setup";
-        ClientSize = new Size(620, 390);
-        MinimumSize = new Size(560, 350);
+        ClientSize = new Size(620, 420);
+        MinimumSize = new Size(560, 400);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(14, 17, 24);
         ForeColor = Color.White;
@@ -34,7 +34,7 @@ internal sealed class SetupBootstrapForm : Form
         Controls.Add(new Label { Text = "MISG USB Setup", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true, Location = new Point(28, 28) });
         Controls.Add(new Label { Text = "Download and install MISG directly to your USB drive.", ForeColor = Color.Silver, AutoSize = true, Location = new Point(30, 82) });
         Controls.Add(new Label { Text = "Choose USB destination", AutoSize = true, Location = new Point(30, 132) });
-        Controls.Add(new Label { Text = "USB space: at least 2 GB free (small setup); 8 GB free or more is recommended. Large worlds, mods and backups need extra space.", ForeColor = Color.FromArgb(255, 205, 120), AutoSize = false, Location = new Point(30, 105), Size = new Size(560, 40) });
+        Controls.Add(new Label { Text = "USB space: at least 2 GB free (small setup); 8 GB free or more is recommended. Large worlds, mods and backups need extra space.", ForeColor = Color.FromArgb(255, 205, 120), AutoSize = false, Location = new Point(30, 245), Size = new Size(560, 30) });
 
         _destination.SetBounds(30, 160, 435, 36);
         _destination.ReadOnly = true;
@@ -55,12 +55,12 @@ internal sealed class SetupBootstrapForm : Form
 
         _status.Text = "The installer downloads and verifies the required files automatically.";
         _status.ForeColor = Color.Silver;
-        _status.Location = new Point(30, 258);
+        _status.Location = new Point(30, 282);
         _status.Size = new Size(560, 48);
         Controls.Add(_status);
 
         _install.Text = "Download and Install";
-        _install.SetBounds(30, 322, 210, 44);
+        _install.SetBounds(30, 350, 210, 44);
         _install.BackColor = Color.FromArgb(105, 92, 255);
         _install.ForeColor = Color.White;
         _install.FlatStyle = FlatStyle.Flat;
@@ -68,7 +68,7 @@ internal sealed class SetupBootstrapForm : Form
         _install.Click += async (_, _) => await InstallAsync();
         Controls.Add(_install);
 
-        var close = MakeButton("Close", 478, 322, 112, 44);
+        var close = MakeButton("Close", 478, 350, 112, 44);
         close.Click += (_, _) => Close();
         Controls.Add(close);
     }
