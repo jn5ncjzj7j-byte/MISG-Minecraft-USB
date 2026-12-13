@@ -42,6 +42,10 @@ Use a USB 3.0 or faster drive. A portable SSD is preferable for large worlds and
 
 A versioned GitHub Release must be published for the bootstrap installer to find the latest package. The installer requires an internet connection for the initial download. It does not need administrator access for a normal user-writable USB folder.
 
+## Windows publisher trust and code signing
+
+MISG supports optional free self-signed Authenticode signing. The build workflow signs `MISG.Setup.exe`, `MISG.Host.exe`, and `MISG.Agent.exe` when the repository's `MISG_SIGNING_CERTIFICATE_BASE64` and `MISG_SIGNING_CERTIFICATE_PASSWORD` Actions secrets are configured. It also publishes the public `MISG-CodeSigning.cer` certificate with tagged releases. Without those secrets, builds remain unsigned. A self-signed certificate is not trusted by Windows automatically: each user must deliberately install the matching public certificate into the Current User Trusted Root Certification Authorities and Trusted Publishers stores. SmartScreen reputation warnings may still appear. See [Code signing setup](docs/CODE-SIGNING.md) for certificate creation and configuration. Never upload the private PFX file or its password to the repository.
+
 ## Portable USB layout
 
 The application and its data are stored on the USB:
@@ -76,6 +80,7 @@ A server may be reachable by other devices on the local network. Router port for
 
 ```powershell
 dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish src/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
 ```
 
