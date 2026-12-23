@@ -633,7 +633,7 @@ public sealed class MainForm : Form
         runner.Output += line => AppendConsole(profile.Name + ": " + line);
         runner.StateChanged += running => BeginInvoke(new Action(() =>
         {
-            if (!running && !runner.StopRequested)
+            if (!running && !runner.StopRequested && runner.ExitCode is not 0)
                 HandleUnexpectedExit(profile, runner);
             if ((_profiles.SelectedItem as ServerProfile)?.Id == profile.Id)
                 UpdateSelection();
@@ -655,7 +655,8 @@ public sealed class MainForm : Form
             return;
         }
         if (!profile.ServerSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase) &&
-            !profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase))
+            !profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "Choose a Fabric server for mods or a Paper server for plugins. Vanilla does not load these add-ons.", "Unsupported server software", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -894,10 +895,10 @@ public sealed class MainForm : Form
         var now = DateTime.Now;
         if (now.TimeOfDay < restartTime.ToTimeSpan() || _lastScheduledRestartDate.Date == now.Date)
             return;
+        _lastScheduledRestartDate = now.Date;
         var profile = _profiles.Items.Cast<ServerProfile>().FirstOrDefault(IsRunning);
         if (profile is null)
             return;
-        _lastScheduledRestartDate = now.Date;
         _ = ScheduledRestartAsync(profile);
     }
 

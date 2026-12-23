@@ -56,7 +56,7 @@ public static class BedrockServerDownloader
             if (executable is null)
                 throw new InvalidDataException("The downloaded archive did not contain bedrock_server.exe.");
             File.WriteAllText(Path.Combine(extractedDirectory, "misg-download.sha256"), hash);
-            progress?.Invoke("Downloaded and verified the Bedrock archive. SHA-256: " + hash);
+            progress?.Invoke("Downloaded the official Bedrock archive. SHA-256 recorded: " + hash);
             return new BedrockDownloadResult(executable, extractedDirectory, version, hash);
         }
         catch

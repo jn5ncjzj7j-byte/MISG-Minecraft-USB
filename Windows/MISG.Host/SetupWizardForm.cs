@@ -431,6 +431,7 @@ public sealed class SetupWizardForm : Form
         _progress.Value = 0;
         string? downloadedFile = null;
         string? downloadedBedrockDirectory = null;
+        string? downloadedBedrockVersion = null;
         try
         {
             var safeName = _name.Text.Trim();
@@ -442,6 +443,7 @@ public sealed class SetupWizardForm : Form
                     var result = await BedrockServerDownloader.DownloadLatestAsync(bedrockDownloads, SetStatus);
                     _bedrockFile.Text = result.ExecutablePath;
                     downloadedBedrockDirectory = result.ExtractedDirectory;
+                    downloadedBedrockVersion = result.Version;
                 }
                 SetStatus("Copying Bedrock server files to the selected USB location...");
                 var bedrockProfile = new ServerProfile
@@ -449,7 +451,7 @@ public sealed class SetupWizardForm : Form
                     Name = safeName,
                     Edition = "Bedrock",
                     ServerSoftware = "Official Bedrock Dedicated Server",
-                    MinecraftVersion = Path.GetFileNameWithoutExtension(_bedrockFile.Text).Equals("bedrock_server", StringComparison.OrdinalIgnoreCase) ? "Bedrock" : Path.GetFileName(Path.GetDirectoryName(_bedrockFile.Text) ?? "Bedrock")
+                    MinecraftVersion = downloadedBedrockVersion ?? "Imported Bedrock"
                 };
                 _store.Create(bedrockProfile, _bedrockFile.Text);
                 _progress.Value = 100;
