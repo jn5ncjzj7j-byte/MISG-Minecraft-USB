@@ -59,6 +59,11 @@ public sealed class MainForm : Form
             if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
                 return;
             RefreshProfiles();
+            if (AutomationSettings.Load(PortablePaths.Root).AutoConnectPlayit)
+            {
+                var connected = PlayitAgentService.ConnectIfInstalled();
+                AppendConsole(connected ? "Playit connection launched." : "Playit auto-connect is enabled, but Playit is not installed yet.");
+            }
             if (_profiles.Items.Count == 0 && !_backgroundLaunch)
                 AddServer();
             if (_backgroundLaunch)
@@ -206,7 +211,7 @@ public sealed class MainForm : Form
         softwareButton.Click += (_, _) => OpenSoftwareManager();
         actions.Controls.Add(softwareButton);
 
-        var playitButton = MakeButton("Playit Setup", Color.FromArgb(55, 62, 78), Color.White);
+        var playitButton = MakeButton("Connect Playit", Color.FromArgb(55, 62, 78), Color.White);
         playitButton.Size = new Size(145, 42);
         playitButton.Click += (_, _) => { using var setup = new PlayitSetupForm(); setup.ShowDialog(this); };
         actions.Controls.Add(playitButton);
@@ -282,7 +287,7 @@ public sealed class MainForm : Form
 
     private void OpenAutomationSettings()
     {
-        using var dialog = new AutomationSettingsForm();
+        using var dialog = new AutomationSettingsForm(() => _runners.Values.Any(runner => runner.IsRunning));
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             _autoStartAttempted = false;
