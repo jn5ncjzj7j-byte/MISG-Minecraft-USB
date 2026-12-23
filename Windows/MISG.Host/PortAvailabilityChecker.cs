@@ -13,6 +13,10 @@ public static class PortAvailabilityChecker
             using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             try { socket.Bind(new IPEndPoint(IPAddress.Any, port)); }
             catch (SocketException) { throw new InvalidOperationException("UDP port " + port + " is already in use. Change server-port in server.properties or stop the other application."); }
+            using var tcp = new TcpListener(IPAddress.Any, port);
+            try { tcp.Start(); }
+            catch (SocketException) { throw new InvalidOperationException("TCP port " + port + " is already in use. Change server-port in server.properties or stop the other application."); }
+            finally { tcp.Stop(); }
         }
         else
         {
@@ -20,6 +24,12 @@ public static class PortAvailabilityChecker
             try { listener.Start(); }
             catch (SocketException) { throw new InvalidOperationException("TCP port " + port + " is already in use. Change server-port in server.properties or stop the other application."); }
             finally { listener.Stop(); }
+        }
+        if (profile.BedrockCrossplayEnabled)
+        {
+            using var geyser = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try { geyser.Bind(new IPEndPoint(IPAddress.Any, 19132)); }
+            catch (SocketException) { throw new InvalidOperationException("UDP port 19132 for Geyser is already in use."); }
         }
     }
 

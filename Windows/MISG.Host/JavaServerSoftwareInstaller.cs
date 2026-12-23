@@ -75,7 +75,7 @@ public static class JavaServerSoftwareInstaller
     private static async Task<ServerInstallResult> InstallSpigotAsync(string minecraftVersion, string javaExecutable, string stagingDirectory, Action<string>? progress, CancellationToken cancellationToken)
     {
         progress?.Invoke("Checking whether Git is installed for Spigot BuildTools...");
-        var git = new ProcessStartInfo { FileName = "git", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        var git = new ProcessStartInfo { FileName = "git", Arguments = "--version", UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         try
         {
             using var gitProcess = Process.Start(git) ?? throw new InvalidOperationException("Git could not be started.");

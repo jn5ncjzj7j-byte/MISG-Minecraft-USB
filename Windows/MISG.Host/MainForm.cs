@@ -63,7 +63,7 @@ public sealed class MainForm : Form
             if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
                 return;
             RefreshProfiles();
-            AppendConsole("USB health: " + UsbHealthService.Check(PortablePaths.Root));
+            AppendConsole("USB health: " + UsbHealthService.Check(PortablePaths.Root, _store));
             if (AutomationSettings.Load(PortablePaths.Root).AutoConnectPlayit)
             {
                 var connected = PlayitAgentService.ConnectIfInstalled();
@@ -852,6 +852,7 @@ public sealed class MainForm : Form
     {
         if (_profiles.SelectedItem is not ServerProfile profile || !_runners.TryGetValue(profile.Id, out var runner) || !runner.IsRunning)
             return;
+        runner.RequestMetrics();
         _status.Text = "●  RUNNING  ·  " + runner.GetMetricsSummary();
     }
 

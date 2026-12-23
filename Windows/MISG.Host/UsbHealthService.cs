@@ -2,7 +2,7 @@ namespace MISG.Host;
 
 public static class UsbHealthService
 {
-    public static string Check(string root)
+    public static string Check(string root, ProfileStore? store = null)
     {
         try
         {
@@ -16,7 +16,35 @@ public static class UsbHealthService
             var freeGb = drive.AvailableFreeSpace / 1024d / 1024d / 1024d;
             var totalGb = drive.TotalSize / 1024d / 1024d / 1024d;
             var result = "Drive ready · " + freeGb.ToString("F1") + " GB free of " + totalGb.ToString("F1") + " GB";
-            return freeGb < 2 ? result + " · Warning: low free space." : result;
+            var warnings = new List<string>();
+            if (freeGb < 2)
+                warnings.Add("low free space");
+            if (store is not null)
+            {
+                foreach (var profile in store.Load())
+                {
+                    var directory = store.GetDirectory(profile);
+                    if (string.IsNullOrWhiteSpace(directory))
+                        continue;
+                    try
+                    {
+                        var world = BackupService.GetWorldPath(profile, directory);
+                        if (Directory.Exists(world))
+                        {
+                            var hasLevelData = profile.Edition.Equals("Bedrock", StringComparison.OrdinalIgnoreCase)
+                                ? Directory.EnumerateFiles(world, "level.dat", SearchOption.AllDirectories).Any()
+                                : File.Exists(Path.Combine(world, "level.dat"));
+                            if (!hasLevelData)
+                                warnings.Add(profile.Name + " world metadata not found");
+                        }
+                    }
+                    catch
+                    {
+                        warnings.Add(profile.Name + " world folder could not be checked");
+                    }
+                }
+            }
+            return warnings.Count == 0 ? result : result + " · Warning: " + string.Join(", ", warnings) + ".";
         }
         catch (Exception ex)
         {
