@@ -20,7 +20,7 @@
 
 ## ขอบเขตแพลตฟอร์มและโครงสร้าง Repository
 
-MISG จะพัฒนาและเก็บโค้ดทั้งหมดไว้ใน Repository เดียว โดยรุ่นปัจจุบันรองรับ **Windows เท่านั้น** ตัวติดตั้ง แอปจัดการเซิร์ฟเวอร์ Background Agent การเชื่อมต่อ USB และระบบ Build ในปัจจุบันออกแบบมาสำหรับ Windows
+MISG จะพัฒนาและเก็บโค้ดทั้งหมดไว้ใน Repository เดียว โดยรุ่นปัจจุบันรองรับ **Windows เท่านั้น** โค้ดแอป Windows ทั้งหมดจะอยู่ในโฟลเดอร์ `Windows/` ได้แก่ `MISG.Host`, `MISG.Agent` และ `MISG.Setup` ส่วน Build Workflow และเอกสารยังอยู่ที่โฟลเดอร์หลักของ Repository
 
 Linux เป็นแพลตฟอร์มที่อาจเพิ่มในอนาคต เมื่อเริ่มพัฒนา Linux ให้เพิ่มเป็นส่วนแยกภายใน Repository เดิม นำโค้ดจัดการเซิร์ฟเวอร์ที่ไม่ขึ้นกับระบบปฏิบัติการมาใช้ร่วมกันหรือแยกเป็นส่วนกลางเท่าที่เหมาะสม ส่วนตัวติดตั้ง การจัดการ Process ระบบไฟล์ และการเชื่อมต่อกับ Desktop ให้แยกตามแพลตฟอร์ม อย่าสร้างไฟล์ Linux เปล่า ๆ หรือระบุว่ารองรับ Linux จนกว่าจะพัฒนาและทดสอบจริง
 
@@ -92,10 +92,12 @@ MISG ไม่ได้รวมไฟล์เซิร์ฟเวอร์ Mi
 
 ## การ Build
 
+รันคำสั่งเหล่านี้จากโฟลเดอร์หลักของ Repository ด้วย PowerShell:
+
 ```powershell
-dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-dotnet publish src/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
+dotnet publish Windows/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish Windows/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
 ```
 
 ## แผนพัฒนาต่อ

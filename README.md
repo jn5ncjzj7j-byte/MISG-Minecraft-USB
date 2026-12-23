@@ -1,6 +1,6 @@
 # MISG Minecraft Server USB
 
-> **ภาษา / Language:** [English](README.md) · [ภาษาไทย](README.th.md)
+> **Language:** [English](README.md) · [ภาษาไทย](README.th.md)
 
 A portable Windows application for hosting Minecraft Java Edition, Bedrock Edition, or both from a USB drive.
 
@@ -14,7 +14,7 @@ On first setup, MISG asks where to store server profiles, worlds, backups, downl
 
 ## Platform scope and repository architecture
 
-MISG is maintained in one repository. The current release target is **Windows only**. The current installer, host application, background agent, USB integration, and build workflow are Windows-specific.
+MISG is maintained in one repository. The current release target is **Windows only**. All Windows application source projects are grouped under `Windows/`: `MISG.Host`, `MISG.Agent`, and `MISG.Setup`. The build workflow and documentation remain at the repository root.
 
 Linux is a possible future target. When Linux support is started, it should be added inside this repository as a separate platform implementation. Shared server-management logic should be extracted or reused where it is genuinely platform-independent, while installers, process management, file-system integration, and desktop integration remain platform-specific. Do not add placeholder Linux binaries or claim Linux support before they are implemented and tested.
 
@@ -86,10 +86,12 @@ A server may be reachable by other devices on the local network. Router port for
 
 ## Build
 
+Run these commands from the repository root in PowerShell:
+
 ```powershell
-dotnet publish src/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-dotnet publish src/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
+dotnet publish Windows/MISG.Host/MISG.Host.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish Windows/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
 ```
 
 ## Roadmap
