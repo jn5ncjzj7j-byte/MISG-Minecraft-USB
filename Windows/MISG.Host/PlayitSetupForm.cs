@@ -174,7 +174,7 @@ public sealed class SoftwareManagerForm : Form
              _profile.ServerSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase));
         crossplayCard.Controls.Add(_crossplayInstall);
 
-        _status.Text = "Ready. Downloads are stored in the selected MISG storage.";
+        _status.Text = "Ready. Playit, Java runtimes, and cross-play tools install into MISG storage.";
         _status.ForeColor = Color.FromArgb(165, 178, 198);
         _status.Location = new Point(31, 435);
         _status.Size = new Size(625, 42);
