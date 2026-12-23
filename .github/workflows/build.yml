@@ -33,11 +33,10 @@ jobs:
       - name: Sign Windows executables when a trusted certificate is configured
         if: ${{ env.MISG_SIGNING_CERTIFICATE_PFX_BASE64 != '' && env.MISG_SIGNING_CERTIFICATE_PASSWORD != '' }}
         shell: pwsh
-        env:
         run: |
           $certificatePath = Join-Path $env:RUNNER_TEMP 'misg-code-signing.pfx'
           [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:MISG_SIGNING_CERTIFICATE_PFX_BASE64))
-          $sdkPattern = "$env:ProgramFiles(x86)\Windows Kits\10\bin\*\x64\signtool.exe"
+          $sdkPattern = "$env:ProgramFiles(x86)\\Windows Kits\\10\\bin\\*\\x64\\signtool.exe"
           $signTool = Get-ChildItem $sdkPattern | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$signTool) { throw 'Windows SDK SignTool was not found.' }
           $files = @('publish/MISG.Host.exe', 'publish/MISG.Agent.exe', 'setup-publish/MISG.Setup.exe')
