@@ -237,6 +237,7 @@ public sealed class MainForm : Form
         serverMenu.Items.Add("Performance settings", null, (_, _) => OpenServerPerformanceSettings());
         serverMenu.Items.Add("Player manager", null, (_, _) => OpenPlayerManager());
         serverMenu.Items.Add("Datapack manager", null, (_, _) => OpenDatapackManager());
+        serverMenu.Items.Add("Resource pack settings", null, (_, _) => OpenResourcePackManager());
         serverMenu.Items.Add("Copy server name", null, (_, _) =>
         {
             if (_profiles.SelectedItem is ServerProfile selected)
@@ -830,6 +831,23 @@ public sealed class MainForm : Form
             AppendConsole(">" + command);
         });
         dialog.ShowDialog(this);
+    }
+
+    private void OpenResourcePackManager()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile || profile.Edition != "Java")
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before changing resource-pack settings.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new ResourcePackManagerForm(directory);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            AppendConsole("Saved resource-pack settings for " + profile.Name + ".");
     }
 
     private void OpenDatapackManager()

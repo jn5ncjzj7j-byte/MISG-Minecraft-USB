@@ -40,16 +40,27 @@ public static class BackupService
         var worldPath = GetWorldPath(profile, serverDirectory);
         var parent = Path.GetDirectoryName(worldPath) ?? throw new InvalidOperationException("The world folder path is invalid.");
         var temporary = Path.Combine(parent, ".misg-restore-" + Guid.NewGuid().ToString("N"));
+        var previous = Path.Combine(parent, ".misg-previous-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporary);
+        var movedPrevious = false;
         try
         {
             ZipFile.ExtractToDirectory(backupFile, temporary);
             if (Directory.Exists(worldPath))
-                Directory.Delete(worldPath, true);
+            {
+                Directory.Move(worldPath, previous);
+                movedPrevious = true;
+            }
             Directory.Move(temporary, worldPath);
+            if (movedPrevious && Directory.Exists(previous))
+                Directory.Delete(previous, true);
         }
         catch
         {
+            if (Directory.Exists(worldPath) && movedPrevious)
+                Directory.Delete(worldPath, true);
+            if (movedPrevious && Directory.Exists(previous) && !Directory.Exists(worldPath))
+                Directory.Move(previous, worldPath);
             if (Directory.Exists(temporary))
                 Directory.Delete(temporary, true);
             throw;
