@@ -6,14 +6,17 @@ public sealed class AutomationSettingsForm : Form
 {
     private readonly CheckBox _enabled = new();
     private readonly CheckBox _startup = new();
+    private readonly CheckBox _autoConnectPlayit = new();
+    private readonly Func<bool> _isServerRunning;
     private readonly Label _selected = new();
     private AutomationSettings _settings = new();
 
-    public AutomationSettingsForm()
+    public AutomationSettingsForm(Func<bool> isServerRunning)
     {
+        _isServerRunning = isServerRunning;
         Text = "MISG Settings";
-        Size = new Size(560, 340);
-        MinimumSize = new Size(520, 300);
+        Size = new Size(600, 520);
+        MinimumSize = new Size(560, 480);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(14, 17, 24);
         ForeColor = Color.White;
@@ -34,29 +37,43 @@ public sealed class AutomationSettingsForm : Form
         _startup.Checked = _settings.RunAtWindowsStartup;
         Controls.Add(_startup);
 
+        _autoConnectPlayit.Text = "Automatically connect Playit whenever MISG starts";
+        _autoConnectPlayit.AutoSize = true;
+        _autoConnectPlayit.Location = new Point(28, 172);
+        _autoConnectPlayit.Checked = _settings.AutoConnectPlayit;
+        Controls.Add(_autoConnectPlayit);
+
         _selected.Text = string.IsNullOrWhiteSpace(_settings.AutomaticServerId)
             ? "Automatic server: not selected. Right-click a server version to choose one."
             : "An automatic server is selected. Choosing another version replaces it.";
         _selected.ForeColor = Color.Silver;
-        _selected.Location = new Point(28, 178);
-        _selected.Size = new Size(490, 48);
+        _selected.Location = new Point(28, 214);
+        _selected.Size = new Size(520, 42);
         Controls.Add(_selected);
 
         Controls.Add(new Label
         {
             Text = "MISG must be running in the background to detect a USB inserted after Windows has started.",
             ForeColor = Color.FromArgb(160, 170, 190),
-            Location = new Point(28, 224),
-            Size = new Size(490, 42)
+            Location = new Point(28, 258),
+            Size = new Size(520, 38)
         });
 
-        var save = new Button { Text = "Save", Location = new Point(330, 270), Size = new Size(90, 38), BackColor = Color.FromArgb(105, 92, 255), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        Controls.Add(new Label { Text = "Danger zone", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = Color.FromArgb(255, 125, 125), AutoSize = true, Location = new Point(28, 320) });
+        Controls.Add(new Label { Text = "Remove MISG from this USB. You can choose whether to keep or erase server data.", ForeColor = Color.Silver, Location = new Point(28, 350), Size = new Size(520, 38) });
+        var delete = new Button { Text = "Delete MISG…", Location = new Point(28, 397), Size = new Size(150, 38), BackColor = Color.FromArgb(145, 48, 58), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        delete.FlatAppearance.BorderSize = 0;
+        delete.Click += (_, _) => ConfirmDelete();
+        Controls.Add(delete);
+
+        var save = new Button { Text = "Save", Location = new Point(350, 440), Size = new Size(90, 38), BackColor = Color.FromArgb(105, 92, 255), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         save.Click += (_, _) =>
         {
             try
             {
                 _settings.Enabled = _enabled.Checked;
                 _settings.RunAtWindowsStartup = _startup.Checked;
+                _settings.AutoConnectPlayit = _autoConnectPlayit.Checked;
                 AutomationSettings.Save(PortablePaths.Root, _settings);
                 DialogResult = DialogResult.OK;
                 Close();
@@ -68,9 +85,68 @@ public sealed class AutomationSettingsForm : Form
         };
         Controls.Add(save);
 
-        var cancel = new Button { Text = "Cancel", Location = new Point(430, 270), Size = new Size(90, 38), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel };
+        var cancel = new Button { Text = "Cancel", Location = new Point(450, 440), Size = new Size(90, 38), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel };
         Controls.Add(cancel);
         AcceptButton = save;
         CancelButton = cancel;
+    }
+
+    private void ConfirmDelete()
+    {
+        using var dialog = new Form
+        {
+            Text = "Delete MISG",
+            ClientSize = new Size(520, 310),
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = Color.FromArgb(14, 17, 24),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 10),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+        dialog.Controls.Add(new Label { Text = "What would you like to delete?", Font = new Font("Segoe UI", 17, FontStyle.Bold), AutoSize = true, Location = new Point(22, 20) });
+        var appOnly = new RadioButton { Text = "Just the app — keep servers, worlds, Java runtimes and tools", AutoSize = true, Location = new Point(26, 78), Checked = true, ForeColor = Color.White };
+        var everything = new RadioButton { Text = "Delete everything — erase all MISG data and tools on this USB", AutoSize = true, Location = new Point(26, 122), ForeColor = Color.White };
+        var cancelChoice = new RadioButton { Text = "Cancel", AutoSize = true, Location = new Point(26, 166), ForeColor = Color.White };
+        dialog.Controls.Add(appOnly);
+        dialog.Controls.Add(everything);
+        dialog.Controls.Add(cancelChoice);
+        dialog.Controls.Add(new Label { Text = "This action cannot be undone. Make sure no server is running.", ForeColor = Color.FromArgb(255, 150, 150), Location = new Point(26, 208), Size = new Size(460, 32) });
+        var deleteButton = new Button { Text = "Delete", Location = new Point(300, 255), Size = new Size(90, 36), BackColor = Color.FromArgb(145, 48, 58), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        deleteButton.FlatAppearance.BorderSize = 0;
+        deleteButton.Click += (_, _) => dialog.DialogResult = DialogResult.OK;
+        var cancelButton = new Button { Text = "Cancel", Location = new Point(400, 255), Size = new Size(90, 36), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel };
+        dialog.Controls.Add(deleteButton);
+        dialog.Controls.Add(cancelButton);
+        dialog.AcceptButton = deleteButton;
+        dialog.CancelButton = cancelButton;
+        if (dialog.ShowDialog(this) != DialogResult.OK || cancelChoice.Checked)
+            return;
+        if (_isServerRunning())
+        {
+            MessageBox.Show(this, "Stop all Minecraft servers before deleting MISG.", "A server is still running", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        var confirmation = MessageBox.Show(this,
+            everything.Checked
+                ? "This will permanently delete the MISG application, every server, every world, all runtimes, tools and backups from this USB. Continue?"
+                : "This will remove the MISG application files but keep server data, worlds, runtimes and tools. Continue?",
+            "Confirm deletion",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+        if (confirmation != DialogResult.Yes)
+            return;
+        try
+        {
+            UninstallService.Schedule(PortablePaths.Root, everything.Checked);
+            MessageBox.Show(this, "MISG will close and remove the selected files from this USB.", "Uninstall scheduled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Application.Exit();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Could not schedule deletion", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 }
