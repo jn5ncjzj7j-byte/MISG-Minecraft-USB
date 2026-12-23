@@ -39,7 +39,7 @@ public sealed class ProfileStore
             try
             {
                 var profile = JsonSerializer.Deserialize<ServerProfile>(File.ReadAllText(file));
-                if (profile is not null && NaN)
+                NaN
                     profiles.Add(profile);
             }
             catch

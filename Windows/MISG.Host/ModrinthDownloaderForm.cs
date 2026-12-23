@@ -268,7 +268,7 @@ public sealed class ModrinthDownloaderForm : Form
             return;
         try
         {
-            var loader = _plugins ? "paper" : "fabric";
+            var loader = Loader;
             var url = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(project.Id) +
                       "/version?game_versions=" + Uri.EscapeDataString(JsonSerializer.Serialize(new[] { _profile.MinecraftVersion })) +
                       "&loaders=" + Uri.EscapeDataString(JsonSerializer.Serialize(new[] { loader }));
@@ -354,7 +354,7 @@ public sealed class ModrinthDownloaderForm : Form
                     throw new InvalidDataException("The downloaded file is empty or incomplete.");
             }
             File.Move(temporary, destination, true);
-            SaveInstalledAddon(new InstalledAddon(project.Id, project.Title, file.VersionId, file.VersionNumber, safeFileName, _plugins ? "paper" : "fabric"));
+            SaveInstalledAddon(new InstalledAddon(project.Id, project.Title, file.VersionId, file.VersionNumber, safeFileName, Loader));
             _progress.Value = 100;
             _status.Text = $"Installed {safeFileName} into {folderName}. Restart the server to load it.";
             MessageBox.Show(this, $"{project.Title} was installed. Restart the server to load it.", "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
