@@ -298,7 +298,7 @@ public sealed class SetupWizardForm : Form
         _softwareLabel.Visible = showJava;
         _versionLabel.Visible = showJava;
 
-        var choices = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Fabric" };
+        var choices = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Purpur", "Fabric" };
         var current = _javaSoftware.SelectedItem?.ToString();
         if (!_javaSoftware.Items.Cast<string>().SequenceEqual(choices))
         {
@@ -421,12 +421,6 @@ public sealed class SetupWizardForm : Form
             return;
         }
 
-        if (wantsBedrock && !File.Exists(_bedrockFile.Text))
-        {
-            MessageBox.Show(this, "Choose the official Bedrock server executable. Automatic Bedrock downloads are not available in this build yet.", "Bedrock server file required", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
         if (!wantsBedrock && GetSelectedVersion() is null)
         {
             MessageBox.Show(this, "Select a Minecraft release from the official version list.", "Version required", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -436,18 +430,26 @@ public sealed class SetupWizardForm : Form
         _install.Enabled = false;
         _progress.Value = 0;
         string? downloadedFile = null;
+        string? downloadedBedrockDirectory = null;
         try
         {
             var safeName = _name.Text.Trim();
             if (wantsBedrock)
             {
+                if (!File.Exists(_bedrockFile.Text))
+                {
+                    var bedrockDownloads = Path.Combine(PortablePaths.Root, "data", "downloads");
+                    var result = await BedrockServerDownloader.DownloadLatestAsync(bedrockDownloads, SetStatus);
+                    _bedrockFile.Text = result.ExecutablePath;
+                    downloadedBedrockDirectory = result.ExtractedDirectory;
+                }
                 SetStatus("Copying Bedrock server files to the selected USB location...");
                 var bedrockProfile = new ServerProfile
                 {
                     Name = safeName,
                     Edition = "Bedrock",
                     ServerSoftware = "Official Bedrock Dedicated Server",
-                    MinecraftVersion = "Bedrock"
+                    MinecraftVersion = Path.GetFileNameWithoutExtension(_bedrockFile.Text).Equals("bedrock_server", StringComparison.OrdinalIgnoreCase) ? "Bedrock" : Path.GetFileName(Path.GetDirectoryName(_bedrockFile.Text) ?? "Bedrock")
                 };
                 _store.Create(bedrockProfile, _bedrockFile.Text);
                 _progress.Value = 100;
@@ -528,6 +530,8 @@ public sealed class SetupWizardForm : Form
         {
             if (downloadedFile is not null && File.Exists(downloadedFile))
                 File.Delete(downloadedFile);
+            if (downloadedBedrockDirectory is not null && Directory.Exists(downloadedBedrockDirectory))
+                Directory.Delete(downloadedBedrockDirectory, true);
             _install.Enabled = true;
         }
     }
