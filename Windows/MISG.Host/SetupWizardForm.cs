@@ -298,7 +298,7 @@ public sealed class SetupWizardForm : Form
         _softwareLabel.Visible = showJava;
         _versionLabel.Visible = showJava;
 
-        var choices = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Fabric" };
+        var choices = crossplay ? new[] { "Paper", "Fabric" } : new[] { "Vanilla", "Paper", "Purpur", "Spigot", "Forge", "NeoForge", "Fabric" };
         var current = _javaSoftware.SelectedItem?.ToString();
         if (!_javaSoftware.Items.Cast<string>().SequenceEqual(choices))
         {
@@ -421,12 +421,6 @@ public sealed class SetupWizardForm : Form
             return;
         }
 
-        if (wantsBedrock && !File.Exists(_bedrockFile.Text))
-        {
-            MessageBox.Show(this, "Choose the official Bedrock server executable. Automatic Bedrock downloads are not available in this build yet.", "Bedrock server file required", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
         if (!wantsBedrock && GetSelectedVersion() is null)
         {
             MessageBox.Show(this, "Select a Minecraft release from the official version list.", "Version required", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -436,18 +430,28 @@ public sealed class SetupWizardForm : Form
         _install.Enabled = false;
         _progress.Value = 0;
         string? downloadedFile = null;
+        string? downloadedBedrockDirectory = null;
+        string? downloadedBedrockVersion = null;
         try
         {
             var safeName = _name.Text.Trim();
             if (wantsBedrock)
             {
+                if (!File.Exists(_bedrockFile.Text))
+                {
+                    var bedrockDownloads = Path.Combine(PortablePaths.Root, "data", "downloads");
+                    var result = await BedrockServerDownloader.DownloadLatestAsync(bedrockDownloads, SetStatus);
+                    _bedrockFile.Text = result.ExecutablePath;
+                    downloadedBedrockDirectory = result.ExtractedDirectory;
+                    downloadedBedrockVersion = result.Version;
+                }
                 SetStatus("Copying Bedrock server files to the selected USB location...");
                 var bedrockProfile = new ServerProfile
                 {
                     Name = safeName,
                     Edition = "Bedrock",
                     ServerSoftware = "Official Bedrock Dedicated Server",
-                    MinecraftVersion = "Bedrock"
+                    MinecraftVersion = downloadedBedrockVersion ?? "Imported Bedrock"
                 };
                 _store.Create(bedrockProfile, _bedrockFile.Text);
                 _progress.Value = 100;
@@ -456,33 +460,18 @@ public sealed class SetupWizardForm : Form
             {
                 var version = GetSelectedVersion()!;
                 var software = _javaSoftware.SelectedItem?.ToString() ?? "Vanilla";
-                var localProfile = _store.Load().FirstOrDefault(item =>
+                var installerSoftware = software.Equals("Forge", StringComparison.OrdinalIgnoreCase) ||
+                                        software.Equals("NeoForge", StringComparison.OrdinalIgnoreCase) ||
+                                        software.Equals("Spigot", StringComparison.OrdinalIgnoreCase);
+                var localProfile = installerSoftware ? null : _store.Load().FirstOrDefault(item =>
                     item.Edition == "Java" &&
                     item.MinecraftVersion.Equals(version, StringComparison.OrdinalIgnoreCase) &&
                     item.ServerSoftware.Equals(software, StringComparison.OrdinalIgnoreCase));
                 var javaMajor = localProfile is not null
                     ? localProfile.JavaMajorVersion
                     : await MinecraftServerDownloader.GetRequiredJavaMajorAsync(version);
-                SetStatus($"Minecraft {version} requires Java {javaMajor}. Preparing the server files...");
+                SetStatus("Minecraft " + version + " requires Java " + javaMajor + ". Preparing the server files...");
                 _progress.Value = 10;
-
-                var downloadDirectory = Path.Combine(PortablePaths.Root, "data", "downloads");
-                Directory.CreateDirectory(downloadDirectory);
-                downloadedFile = Path.Combine(downloadDirectory, $"server-{Guid.NewGuid():N}.jar");
-                if (localProfile is not null)
-                {
-                    var localDirectory = _store.GetDirectory(localProfile);
-                    var localServerFile = Path.Combine(localDirectory, localProfile.Executable);
-                    if (!File.Exists(localServerFile))
-                        throw new FileNotFoundException("The selected USB server files could not be found.", localServerFile);
-                    File.Copy(localServerFile, downloadedFile, true);
-                    SetStatus($"Reusing Minecraft {version} files already stored on this USB.");
-                }
-                else
-                {
-                    await MinecraftServerDownloader.DownloadAsync(version, software, downloadedFile, SetStatus);
-                }
-                _progress.Value = 55;
 
                 var profile = new ServerProfile
                 {
@@ -494,18 +483,61 @@ public sealed class SetupWizardForm : Form
                     EulaAccepted = true,
                     BedrockCrossplayEnabled = choice == 2
                 };
-                SetStatus("Copying server files to your selected USB location...");
-                _store.Create(profile, downloadedFile);
-                _progress.Value = 70;
 
-                if (choice == 2)
+                var downloadDirectory = Path.Combine(PortablePaths.Root, "data", "downloads");
+                Directory.CreateDirectory(downloadDirectory);
+                if (installerSoftware)
                 {
-                    var serverDirectory = _store.GetDirectory(profile);
-                    await CrossplayInstaller.InstallAsync(serverDirectory, software, version, SetStatus);
-                    _progress.Value = 88;
+                    var stagingDirectory = Path.Combine(downloadDirectory, "server-install-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(stagingDirectory);
+                    try
+                    {
+                        var javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(javaMajor, SetStatus);
+                        var result = await JavaServerSoftwareInstaller.InstallAsync(software, version, javaExecutable, stagingDirectory, SetStatus);
+                        if (!string.IsNullOrWhiteSpace(result.ArgumentsFileRelativePath))
+                            _store.CreateFromDirectory(profile, stagingDirectory, result.ArgumentsFileRelativePath);
+                        else if (!string.IsNullOrWhiteSpace(result.JarPath) && File.Exists(result.JarPath))
+                            _store.Create(profile, result.JarPath);
+                        else
+                            throw new InvalidDataException(software + " installer did not produce a server launch file.");
+                    }
+                    finally
+                    {
+                        if (Directory.Exists(stagingDirectory))
+                            Directory.Delete(stagingDirectory, true);
+                    }
+                    _progress.Value = 92;
                 }
+                else
+                {
+                    downloadedFile = Path.Combine(downloadDirectory, "server-" + Guid.NewGuid().ToString("N") + ".jar");
+                    if (localProfile is not null)
+                    {
+                        var localDirectory = _store.GetDirectory(localProfile);
+                        var localServerFile = Path.Combine(localDirectory, localProfile.Executable);
+                        if (!File.Exists(localServerFile))
+                            throw new FileNotFoundException("The selected USB server files could not be found.", localServerFile);
+                        File.Copy(localServerFile, downloadedFile, true);
+                        SetStatus("Reusing Minecraft " + version + " files already stored on this USB.");
+                    }
+                    else
+                    {
+                        await MinecraftServerDownloader.DownloadAsync(version, software, downloadedFile, SetStatus);
+                    }
+                    _progress.Value = 55;
+                    SetStatus("Copying server files to your selected USB location...");
+                    _store.Create(profile, downloadedFile);
+                    _progress.Value = 70;
 
-                await JavaRuntimeManager.EnsureRuntimeAsync(javaMajor, SetStatus);
+                    if (choice == 2)
+                    {
+                        var serverDirectory = _store.GetDirectory(profile);
+                        await CrossplayInstaller.InstallAsync(serverDirectory, software, version, SetStatus);
+                        _progress.Value = 88;
+                    }
+
+                    await JavaRuntimeManager.EnsureRuntimeAsync(javaMajor, SetStatus);
+                }
                 _progress.Value = 100;
             }
 
@@ -528,6 +560,8 @@ public sealed class SetupWizardForm : Form
         {
             if (downloadedFile is not null && File.Exists(downloadedFile))
                 File.Delete(downloadedFile);
+            if (downloadedBedrockDirectory is not null && Directory.Exists(downloadedBedrockDirectory))
+                Directory.Delete(downloadedBedrockDirectory, true);
             _install.Enabled = true;
         }
     }

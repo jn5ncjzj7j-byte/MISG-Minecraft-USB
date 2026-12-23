@@ -71,6 +71,10 @@ public static class MinecraftServerDownloader
         {
             downloadUrl = await GetFabricDownloadUrlAsync(version, cancellationToken);
         }
+        else if (software.Equals("Purpur", StringComparison.OrdinalIgnoreCase))
+        {
+            downloadUrl = "https://api.purpurmc.org/v2/purpur/" + Uri.EscapeDataString(version) + "/latest/download";
+        }
         else
         {
             throw new NotSupportedException($"Automatic downloads for {software} are not available yet.");

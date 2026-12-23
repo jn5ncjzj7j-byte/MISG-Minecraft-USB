@@ -13,6 +13,10 @@ public sealed class MainForm : Form
     private readonly Button _start = new();
     private readonly Button _stop = new();
     private int _consoleInputStart;
+    private static readonly object LogWriteLock = new();
+    private readonly Dictionary<string, Queue<DateTime>> _crashRestartHistory = new();
+    private DateTime _lastScheduledRestartDate = DateTime.MinValue;
+    private bool _scheduledRestartInProgress;
     private readonly Button _modsButton = new();
     private readonly Button _settingsButton = new();
     private readonly NotifyIcon _trayIcon = new();
@@ -49,7 +53,7 @@ public sealed class MainForm : Form
         _refreshTimer.Start();
         FormClosed += (_, _) => { _refreshTimer.Dispose(); _automationTimer.Dispose(); _trayIcon.Dispose(); };
         _automationTimer.Interval = 2500;
-        _automationTimer.Tick += (_, _) => CheckAutomaticServer();
+        _automationTimer.Tick += (_, _) => { CheckAutomaticServer(); CheckScheduledRestart(); UpdateServerMetrics(); };
         _automationTimer.Start();
         ConfigureTray();
         AppendConsole("MISG Server Host ready.");
@@ -59,6 +63,7 @@ public sealed class MainForm : Form
             if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
                 return;
             RefreshProfiles();
+            AppendConsole("USB health: " + UsbHealthService.Check(PortablePaths.Root, _store));
             if (AutomationSettings.Load(PortablePaths.Root).AutoConnectPlayit)
             {
                 var connected = PlayitAgentService.ConnectIfInstalled();
@@ -226,6 +231,13 @@ public sealed class MainForm : Form
         serverMenu.Items.Add("Rename", null, (_, _) => RenameSelectedServer());
         serverMenu.Items.Add("Duplicate", null, (_, _) => DuplicateSelectedServer());
         serverMenu.Items.Add("Open server folder", null, (_, _) => OpenSelectedServerFolder());
+        serverMenu.Items.Add("Back up world", null, (_, _) => OpenBackupManager(false));
+        serverMenu.Items.Add("Restore world backup", null, (_, _) => OpenBackupManager(true));
+        serverMenu.Items.Add("Server properties", null, (_, _) => OpenServerProperties());
+        serverMenu.Items.Add("Performance settings", null, (_, _) => OpenServerPerformanceSettings());
+        serverMenu.Items.Add("Player manager", null, (_, _) => OpenPlayerManager());
+        serverMenu.Items.Add("Datapack manager", null, (_, _) => OpenDatapackManager());
+        serverMenu.Items.Add("Resource pack settings", null, (_, _) => OpenResourcePackManager());
         serverMenu.Items.Add("Copy server name", null, (_, _) =>
         {
             if (_profiles.SelectedItem is ServerProfile selected)
@@ -589,6 +601,7 @@ public sealed class MainForm : Form
                 }
                 javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(profile.JavaMajorVersion, AppendConsole);
             }
+            PortAvailabilityChecker.EnsureAvailable(profile, directory);
             GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || profile.EulaAccepted, javaExecutable);
             UpdateSelection();
         }
@@ -621,6 +634,8 @@ public sealed class MainForm : Form
         runner.Output += line => AppendConsole(profile.Name + ": " + line);
         runner.StateChanged += running => BeginInvoke(new Action(() =>
         {
+            if (!running && !runner.StopRequested && runner.ExitCode is not 0)
+                HandleUnexpectedExit(profile, runner);
             if ((_profiles.SelectedItem as ServerProfile)?.Id == profile.Id)
                 UpdateSelection();
         }));
@@ -641,7 +656,10 @@ public sealed class MainForm : Form
             return;
         }
         if (!profile.ServerSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase) &&
-            !profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase))
+            !profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("Forge", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("NeoForge", StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "Choose a Fabric server for mods or a Paper server for plugins. Vanilla does not load these add-ons.", "Unsupported server software", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -798,6 +816,190 @@ public sealed class MainForm : Form
         }
     }
 
+    private void OpenPlayerManager()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (!IsRunning(profile))
+        {
+            MessageBox.Show(this, "Start the server before managing players.", "Server is offline", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var dialog = new PlayerManagementForm(profile.Edition, command =>
+        {
+            GetRunner(profile).SendCommand(command);
+            AppendConsole(">" + command);
+        });
+        dialog.ShowDialog(this);
+    }
+
+    private void OpenResourcePackManager()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile || profile.Edition != "Java")
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before changing resource-pack settings.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new ResourcePackManagerForm(directory);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            AppendConsole("Saved resource-pack settings for " + profile.Name + ".");
+    }
+
+    private void OpenDatapackManager()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile || profile.Edition != "Java")
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before installing or removing datapacks.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new DatapackManagerForm(profile, directory);
+        dialog.ShowDialog(this);
+    }
+
+    private void UpdateServerMetrics()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile || !_runners.TryGetValue(profile.Id, out var runner) || !runner.IsRunning)
+            return;
+        runner.RequestMetrics();
+        _status.Text = "●  RUNNING  ·  " + runner.GetMetricsSummary();
+    }
+
+    private void HandleUnexpectedExit(ServerProfile profile, ServerRunner runner)
+    {
+        var settings = AutomationSettings.Load(PortablePaths.Root);
+        AppendConsole(profile.Name + " exited unexpectedly. Exit code: " + (runner.ExitCode?.ToString() ?? "unknown") + ".");
+        if (!settings.AutoRestartOnCrash)
+            return;
+        if (!_crashRestartHistory.TryGetValue(profile.Id, out var history))
+            _crashRestartHistory[profile.Id] = history = new Queue<DateTime>();
+        while (history.Count > 0 && DateTime.Now - history.Peek() > TimeSpan.FromHours(1))
+            history.Dequeue();
+        if (history.Count >= 3)
+        {
+            AppendConsole("Automatic restart stopped after three crashes in one hour.");
+            return;
+        }
+        history.Enqueue(DateTime.Now);
+        _ = RestartAfterCrashAsync(profile);
+    }
+
+    private async Task RestartAfterCrashAsync(ServerProfile profile)
+    {
+        await Task.Delay(5000);
+        if (IsDisposed || IsRunning(profile) || !PortablePaths.HasSavedDestination)
+            return;
+        BeginInvoke(new Action(() =>
+        {
+            _profiles.SelectedItem = _profiles.Items.Cast<ServerProfile>().FirstOrDefault(item => item.Id == profile.Id);
+            AppendConsole("Attempting automatic recovery for " + profile.Name + ".");
+            StartServer();
+        }));
+    }
+
+    private void CheckScheduledRestart()
+    {
+        if (_scheduledRestartInProgress || !PortablePaths.HasSavedDestination)
+            return;
+        var settings = AutomationSettings.Load(PortablePaths.Root);
+        if (!settings.ScheduledRestartEnabled || !TimeOnly.TryParse(settings.ScheduledRestartTime, out var restartTime))
+            return;
+        var now = DateTime.Now;
+        if (now.TimeOfDay < restartTime.ToTimeSpan() || _lastScheduledRestartDate.Date == now.Date)
+            return;
+        _lastScheduledRestartDate = now.Date;
+        var profile = _profiles.Items.Cast<ServerProfile>().FirstOrDefault(IsRunning);
+        if (profile is null)
+            return;
+        _ = ScheduledRestartAsync(profile);
+    }
+
+    private async Task ScheduledRestartAsync(ServerProfile profile)
+    {
+        if (!_runners.TryGetValue(profile.Id, out var runner) || !runner.IsRunning)
+            return;
+        _scheduledRestartInProgress = true;
+        try
+        {
+            runner.SendCommand("say MISG scheduled restart in 30 seconds.");
+            await Task.Delay(TimeSpan.FromSeconds(30));
+            if (!runner.IsRunning)
+                return;
+            await Task.Run(runner.Stop);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            if (!runner.IsRunning && !IsDisposed)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    _profiles.SelectedItem = _profiles.Items.Cast<ServerProfile>().FirstOrDefault(item => item.Id == profile.Id);
+                    StartServer();
+                }));
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendConsole("Scheduled restart failed: " + ex.Message);
+        }
+        finally
+        {
+            _scheduledRestartInProgress = false;
+        }
+    }
+
+    private void OpenBackupManager(bool restoreOnly)
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop this server before creating or restoring a world backup.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new BackupManagerForm(profile, directory, PortablePaths.Root, restoreOnly);
+        dialog.ShowDialog(this);
+    }
+
+    private void OpenServerProperties()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before editing server.properties.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new ServerPropertiesForm(directory, profile.Edition);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            AppendConsole("Saved server.properties for " + profile.Name + ".");
+    }
+
+    private void OpenServerPerformanceSettings()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile || profile.Edition != "Java")
+            return;
+        using var dialog = new ServerProfileSettingsForm(profile);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _store.Save(profile);
+            AppendConsole("Saved Java memory settings for " + profile.Name + ": " + profile.MinRamMb + "–" + profile.MaxRamMb + " MB.");
+        }
+    }
+
     private void AppendConsole(string line)
     {
         if (IsDisposed)
@@ -806,6 +1008,16 @@ public sealed class MainForm : Form
         {
             BeginInvoke(new Action(() => AppendConsole(line)));
             return;
+        }
+        try
+        {
+            var logDirectory = Path.Combine(PortablePaths.Root, "data", "logs");
+            Directory.CreateDirectory(logDirectory);
+            lock (LogWriteLock)
+                File.AppendAllText(Path.Combine(logDirectory, "misg-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log"), "[" + DateTime.Now.ToString("O") + "] " + line + Environment.NewLine);
+        }
+        catch
+        {
         }
         var pending = "";
         if (!_console.ReadOnly && _consoleInputStart > 0 && _consoleInputStart <= _console.TextLength)
