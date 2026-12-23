@@ -7,6 +7,7 @@ public sealed class AutomationSettings
 {
     public bool Enabled { get; set; }
     public bool RunAtWindowsStartup { get; set; }
+    public bool AutoConnectPlayit { get; set; }
     public string AutomaticServerId { get; set; } = "";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
