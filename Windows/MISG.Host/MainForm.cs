@@ -656,7 +656,9 @@ public sealed class MainForm : Form
         }
         if (!profile.ServerSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase) &&
             !profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) &&
-            !profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase))
+            !profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("Forge", StringComparison.OrdinalIgnoreCase) &&
+            !profile.ServerSoftware.Equals("NeoForge", StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "Choose a Fabric server for mods or a Paper server for plugins. Vanilla does not load these add-ons.", "Unsupported server software", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;

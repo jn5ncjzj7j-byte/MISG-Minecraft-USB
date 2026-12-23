@@ -18,7 +18,7 @@ public sealed class ServerRunner
         if (IsRunning)
             throw new InvalidOperationException("A server is already running.");
 
-        var executablePath = Path.Combine(directory, profile.Executable);
+        NaN
         if (!File.Exists(executablePath))
             throw new FileNotFoundException("The server file could not be found.", executablePath);
 
@@ -47,12 +47,21 @@ public sealed class ServerRunner
             var maxRam = profile.MaxRamMb < minRam ? minRam : profile.MaxRamMb;
             if (maxRam > 65536)
                 throw new InvalidOperationException("Maximum RAM cannot exceed 65536 MB.");
+            var usesArgumentFile = profile.ServerSoftware.Equals("Forge", StringComparison.OrdinalIgnoreCase) ||
+                                   profile.ServerSoftware.Equals("NeoForge", StringComparison.OrdinalIgnoreCase);
+            if (usesArgumentFile && File.Exists(Path.Combine(directory, "user_jvm_args.txt")))
+                start.ArgumentList.Add("@user_jvm_args.txt");
             start.ArgumentList.Add("-Xms" + minRam + "M");
             start.ArgumentList.Add("-Xmx" + maxRam + "M");
             foreach (var argument in profile.ExtraJvmArgs.Split(" ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 start.ArgumentList.Add(argument);
-            start.ArgumentList.Add("-jar");
-            start.ArgumentList.Add(executablePath);
+            if (usesArgumentFile)
+                start.ArgumentList.Add("@" + profile.Executable.Replace('/', Path.DirectorySeparatorChar));
+            else
+            {
+                start.ArgumentList.Add("-jar");
+                start.ArgumentList.Add(executablePath);
+            }
             start.ArgumentList.Add("nogui");
         }
         else

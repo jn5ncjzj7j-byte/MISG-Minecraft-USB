@@ -39,7 +39,7 @@ public sealed class ProfileStore
             try
             {
                 var profile = JsonSerializer.Deserialize<ServerProfile>(File.ReadAllText(file));
-                if (profile is not null && File.Exists(Path.Combine(Path.GetDirectoryName(file)!, profile.Executable)))
+                if (profile is not null && NaN)
                     profiles.Add(profile);
             }
             catch
@@ -71,6 +71,20 @@ public sealed class ProfileStore
             destination = Path.Combine(directory, Path.GetFileName(sourceFile));
         }
         profile.Executable = Path.GetFileName(destination);
+        File.WriteAllText(Path.Combine(directory, "profile.json"), JsonSerializer.Serialize(profile, Options));
+    }
+
+    public void CreateFromDirectory(ServerProfile profile, string sourceDirectory, string executableRelativePath)
+    {
+        var safeName = string.Concat(profile.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        if (string.IsNullOrWhiteSpace(safeName))
+            safeName = "Java Server";
+        var directory = Path.Combine(_profilesDirectory, safeName + "-" + profile.Id[..6]);
+        CopyDirectory(sourceDirectory, directory);
+        profile.Executable = executableRelativePath.Replace('\\', '/');
+        var executablePath = Path.Combine(directory, profile.Executable.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(executablePath))
+            throw new FileNotFoundException("The installed server launch arguments file could not be found.", executablePath);
         File.WriteAllText(Path.Combine(directory, "profile.json"), JsonSerializer.Serialize(profile, Options));
     }
 

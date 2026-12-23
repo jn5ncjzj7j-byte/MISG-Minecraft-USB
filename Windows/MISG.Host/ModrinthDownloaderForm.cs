@@ -17,6 +17,7 @@ public sealed class ModrinthDownloaderForm : Form
     private readonly Label _status = new();
     private readonly ProgressBar _progress = new();
     private readonly bool _plugins;
+    private string Loader => _plugins ? "paper" : _profile.ServerSoftware.ToLowerInvariant();
     private readonly Dictionary<string, Bitmap> _icons = new();
     private readonly Color _surface = Color.FromArgb(24, 30, 42);
     private readonly Color _muted = Color.FromArgb(155, 166, 188);
@@ -25,7 +26,7 @@ public sealed class ModrinthDownloaderForm : Form
     {
         _profile = profile;
         _serverDirectory = serverDirectory;
-        _plugins = profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase);
+        _plugins = profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) || profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase);
         Text = _plugins ? "Modrinth Plugin Downloader" : "Modrinth Mod Downloader";
         Size = new Size(1120, 760);
         MinimumSize = new Size(820, 620);
@@ -56,7 +57,7 @@ public sealed class ModrinthDownloaderForm : Form
 
         var header = new Panel { Dock = DockStyle.Fill, BackColor = BackColor };
         header.Controls.Add(new Label { Text = _plugins ? "Plugin Browser" : "Mod Browser", Font = new Font("Segoe UI", 23, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(0, 2) });
-        header.Controls.Add(new Label { Text = $"Discover projects for Minecraft {_profile.MinecraftVersion} · {(_plugins ? "Paper-compatible" : "Fabric")} · Powered by Modrinth", Font = new Font("Segoe UI", 10), ForeColor = _muted, AutoSize = true, Location = new Point(2, 43) });
+        header.Controls.Add(new Label { Text = $"Discover projects for Minecraft {_profile.MinecraftVersion} · {(_plugins ? "Paper-compatible" : Loader)} · Powered by Modrinth", Font = new Font("Segoe UI", 10), ForeColor = _muted, AutoSize = true, Location = new Point(2, 43) });
         _updatesButton.Text = "Check installed updates";
         _updatesButton.Location = new Point(820, 14);
         _updatesButton.Size = new Size(250, 38);
@@ -181,7 +182,7 @@ public sealed class ModrinthDownloaderForm : Form
         try
         {
             var projectType = _plugins ? "plugin" : "mod";
-            var loader = _plugins ? "paper" : "fabric";
+            var loader = Loader;
             var facets = JsonSerializer.Serialize(new[]
             {
                 new[] { $"project_type:{projectType}" },
