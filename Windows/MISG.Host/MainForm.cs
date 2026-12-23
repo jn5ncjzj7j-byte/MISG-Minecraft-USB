@@ -213,7 +213,7 @@ public sealed class MainForm : Form
 
         var playitButton = MakeButton("Connect Playit", Color.FromArgb(55, 62, 78), Color.White);
         playitButton.Size = new Size(145, 42);
-        playitButton.Click += (_, _) => { using var setup = new PlayitSetupForm(); setup.ShowDialog(this); };
+        playitButton.Click += (_, _) => { if (PlayitAgentService.ConnectIfInstalled()) AppendConsole("Playit agent launched or is already running."); else { using var setup = new PlayitSetupForm(); setup.ShowDialog(this); } };
         actions.Controls.Add(playitButton);
 
         var usbSetupButton = MakeButton("USB Setup / Copy", Color.FromArgb(55, 62, 78), Color.White);
