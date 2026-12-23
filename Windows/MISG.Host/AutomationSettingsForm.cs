@@ -7,6 +7,9 @@ public sealed class AutomationSettingsForm : Form
     private readonly CheckBox _enabled = new();
     private readonly CheckBox _startup = new();
     private readonly CheckBox _autoConnectPlayit = new();
+    private readonly CheckBox _autoRestartCrash = new();
+    private readonly CheckBox _scheduledRestart = new();
+    private readonly DateTimePicker _restartTime = new();
     private readonly Func<bool> _isServerRunning;
     private readonly Label _selected = new();
     private AutomationSettings _settings = new();
@@ -15,8 +18,8 @@ public sealed class AutomationSettingsForm : Form
     {
         _isServerRunning = isServerRunning;
         Text = "MISG Settings";
-        Size = new Size(600, 520);
-        MinimumSize = new Size(560, 480);
+        Size = new Size(600, 640);
+        MinimumSize = new Size(560, 620);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(14, 17, 24);
         ForeColor = Color.White;
@@ -47,7 +50,29 @@ public sealed class AutomationSettingsForm : Form
             ? "Automatic server: not selected. Right-click a server version to choose one."
             : "An automatic server is selected. Choosing another version replaces it.";
         _selected.ForeColor = Color.Silver;
-        _selected.Location = new Point(28, 214);
+        _autoRestartCrash.Text = "Automatically restart a server after an unexpected crash (maximum 3 attempts per hour)";
+        _autoRestartCrash.AutoSize = true;
+        _autoRestartCrash.Location = new Point(28, 214);
+        _autoRestartCrash.Checked = _settings.AutoRestartOnCrash;
+        Controls.Add(_autoRestartCrash);
+
+        _scheduledRestart.Text = "Schedule a daily server restart";
+        _scheduledRestart.AutoSize = true;
+        _scheduledRestart.Location = new Point(28, 250);
+        _scheduledRestart.Checked = _settings.ScheduledRestartEnabled;
+        Controls.Add(_scheduledRestart);
+
+        Controls.Add(new Label { Text = "Restart time", Location = new Point(28, 286), AutoSize = true, ForeColor = Color.Silver });
+        _restartTime.Format = DateTimePickerFormat.Custom;
+        _restartTime.CustomFormat = "HH:mm";
+        _restartTime.ShowUpDown = true;
+        _restartTime.Location = new Point(150, 282);
+        _restartTime.Width = 100;
+        if (TimeOnly.TryParse(_settings.ScheduledRestartTime, out var parsedRestartTime))
+            _restartTime.Value = DateTime.Today.Add(parsedRestartTime.ToTimeSpan());
+        Controls.Add(_restartTime);
+
+        _selected.Location = new Point(28, 326);
         _selected.Size = new Size(520, 42);
         Controls.Add(_selected);
 
@@ -55,18 +80,18 @@ public sealed class AutomationSettingsForm : Form
         {
             Text = "MISG must be running in the background to detect a USB inserted after Windows has started.",
             ForeColor = Color.FromArgb(160, 170, 190),
-            Location = new Point(28, 258),
+            Location = new Point(28, 366),
             Size = new Size(520, 38)
         });
 
-        Controls.Add(new Label { Text = "Danger zone", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = Color.FromArgb(255, 125, 125), AutoSize = true, Location = new Point(28, 320) });
-        Controls.Add(new Label { Text = "Remove MISG from this USB. You can choose whether to keep or erase server data.", ForeColor = Color.Silver, Location = new Point(28, 350), Size = new Size(520, 38) });
-        var delete = new Button { Text = "Delete MISG…", Location = new Point(28, 397), Size = new Size(150, 38), BackColor = Color.FromArgb(145, 48, 58), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        Controls.Add(new Label { Text = "Danger zone", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = Color.FromArgb(255, 125, 125), AutoSize = true, Location = new Point(28, 420) });
+        Controls.Add(new Label { Text = "Remove MISG from this USB. You can choose whether to keep or erase server data.", ForeColor = Color.Silver, Location = new Point(28, 450), Size = new Size(520, 38) });
+        var delete = new Button { Text = "Delete MISG…", Location = new Point(28, 495), Size = new Size(150, 38), BackColor = Color.FromArgb(145, 48, 58), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         delete.FlatAppearance.BorderSize = 0;
         delete.Click += (_, _) => ConfirmDelete();
         Controls.Add(delete);
 
-        var save = new Button { Text = "Save", Location = new Point(350, 440), Size = new Size(90, 38), BackColor = Color.FromArgb(105, 92, 255), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        var save = new Button { Text = "Save", Location = new Point(350, 550), Size = new Size(90, 38), BackColor = Color.FromArgb(105, 92, 255), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         save.Click += (_, _) =>
         {
             try
@@ -74,6 +99,9 @@ public sealed class AutomationSettingsForm : Form
                 _settings.Enabled = _enabled.Checked;
                 _settings.RunAtWindowsStartup = _startup.Checked;
                 _settings.AutoConnectPlayit = _autoConnectPlayit.Checked;
+                _settings.AutoRestartOnCrash = _autoRestartCrash.Checked;
+                _settings.ScheduledRestartEnabled = _scheduledRestart.Checked;
+                _settings.ScheduledRestartTime = _restartTime.Value.ToString("HH:mm");
                 AutomationSettings.Save(PortablePaths.Root, _settings);
                 DialogResult = DialogResult.OK;
                 Close();
@@ -85,7 +113,7 @@ public sealed class AutomationSettingsForm : Form
         };
         Controls.Add(save);
 
-        var cancel = new Button { Text = "Cancel", Location = new Point(450, 440), Size = new Size(90, 38), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel };
+        var cancel = new Button { Text = "Cancel", Location = new Point(450, 550), Size = new Size(90, 38), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel };
         Controls.Add(cancel);
         AcceptButton = save;
         CancelButton = cancel;

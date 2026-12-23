@@ -5,6 +5,10 @@ namespace MISG.Host;
 public sealed class ServerRunner
 {
     private Process? _process;
+    public bool StopRequested { get; private set; }
+    public int? ExitCode { get; private set; }
+    public DateTime StartedAt { get; private set; }
+    private readonly ServerMetrics _metrics = new();
     public bool IsRunning => _process is { HasExited: false };
     public event Action<string>? Output;
     public event Action<bool>? StateChanged;
@@ -56,10 +60,17 @@ public sealed class ServerRunner
             start.FileName = executablePath;
         }
 
+        StopRequested = false;
+        ExitCode = null;
+        StartedAt = DateTime.Now;
         _process = new Process { StartInfo = start, EnableRaisingEvents = true };
         _process.OutputDataReceived += (_, e) => { if (e.Data is not null) Output?.Invoke(e.Data); };
         _process.ErrorDataReceived += (_, e) => { if (e.Data is not null) Output?.Invoke(e.Data); };
-        _process.Exited += (_, _) => StateChanged?.Invoke(false);
+        _process.Exited += (_, _) =>
+        {
+            try { ExitCode = _process?.ExitCode; } catch { }
+            StateChanged?.Invoke(false);
+        };
         if (!_process.Start())
             throw new InvalidOperationException("Windows could not start the server process.");
         _process.BeginOutputReadLine();
@@ -76,10 +87,18 @@ public sealed class ServerRunner
         _process.StandardInput.Flush();
     }
 
+    public string GetMetricsSummary()
+    {
+        if (!IsRunning || _process is null)
+            return "Offline";
+        return _metrics.GetSummary(_process, StartedAt);
+    }
+
     public void Stop()
     {
         if (!IsRunning || _process is null)
             return;
+        StopRequested = true;
         try
         {
             _process.StandardInput.WriteLine("stop");
