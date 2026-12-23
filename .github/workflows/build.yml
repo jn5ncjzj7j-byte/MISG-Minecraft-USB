@@ -27,6 +27,30 @@ jobs:
         run: dotnet publish src/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
       - name: Publish standalone MISG USB setup app
         run: dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
+      - name: Sign Windows executables when a trusted certificate is configured
+        if: ${{ secrets.MISG_SIGNING_CERTIFICATE_PFX_BASE64 != '' && secrets.MISG_SIGNING_CERTIFICATE_PASSWORD != '' }}
+        shell: pwsh
+        env:
+          MISG_SIGNING_CERTIFICATE_PFX_BASE64: ${{ secrets.MISG_SIGNING_CERTIFICATE_PFX_BASE64 }}
+          MISG_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MISG_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'misg-code-signing.pfx'
+          [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:MISG_SIGNING_CERTIFICATE_PFX_BASE64))
+          $sdkPattern = "$env:ProgramFiles(x86)\Windows Kits\10\bin\*\x64\signtool.exe"
+          $signTool = Get-ChildItem $sdkPattern | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$signTool) { throw 'Windows SDK SignTool was not found.' }
+          $files = @('publish/MISG.Host.exe', 'publish/MISG.Agent.exe', 'setup-publish/MISG.Setup.exe')
+          foreach ($file in $files) {
+            & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certificatePath /p $env:MISG_SIGNING_CERTIFICATE_PASSWORD $file
+            if ($LASTEXITCODE -ne 0) { throw "Code signing failed for $file" }
+            & $signTool.FullName verify /pa /v $file
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $file" }
+          }
+          Remove-Item $certificatePath -Force
+      - name: Report unsigned build when no certificate is configured
+        if: ${{ secrets.MISG_SIGNING_CERTIFICATE_PFX_BASE64 == '' || secrets.MISG_SIGNING_CERTIFICATE_PASSWORD == '' }}
+        shell: pwsh
+        run: Write-Host 'No signing certificate is configured. This build will remain unsigned.'
       - name: Verify published app files
         shell: pwsh
         run: |
