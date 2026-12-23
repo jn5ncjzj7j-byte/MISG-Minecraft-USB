@@ -13,6 +13,7 @@ public sealed class MainForm : Form
     private readonly Button _start = new();
     private readonly Button _stop = new();
     private int _consoleInputStart;
+    private static readonly object LogWriteLock = new();
     private readonly Button _modsButton = new();
     private readonly Button _settingsButton = new();
     private readonly NotifyIcon _trayIcon = new();
@@ -54,6 +55,7 @@ public sealed class MainForm : Form
         ConfigureTray();
         AppendConsole("MISG Server Host ready.");
         AppendConsole("Portable data location: " + PortablePaths.Root);
+        AppendConsole("USB health: " + UsbHealthService.Check(PortablePaths.Root));
         Shown += (_, _) =>
         {
             if (!PortablePaths.HasSavedDestination && !EnsureDestinationSelected())
@@ -226,6 +228,10 @@ public sealed class MainForm : Form
         serverMenu.Items.Add("Rename", null, (_, _) => RenameSelectedServer());
         serverMenu.Items.Add("Duplicate", null, (_, _) => DuplicateSelectedServer());
         serverMenu.Items.Add("Open server folder", null, (_, _) => OpenSelectedServerFolder());
+        serverMenu.Items.Add("Back up world", null, (_, _) => OpenBackupManager(false));
+        serverMenu.Items.Add("Restore world backup", null, (_, _) => OpenBackupManager(true));
+        serverMenu.Items.Add("Server properties", null, (_, _) => OpenServerProperties());
+        serverMenu.Items.Add("Performance settings", null, (_, _) => OpenServerPerformanceSettings());
         serverMenu.Items.Add("Copy server name", null, (_, _) =>
         {
             if (_profiles.SelectedItem is ServerProfile selected)
@@ -589,6 +595,7 @@ public sealed class MainForm : Form
                 }
                 javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(profile.JavaMajorVersion, AppendConsole);
             }
+            PortAvailabilityChecker.EnsureAvailable(profile, directory);
             GetRunner(profile).Start(profile, directory, profile.Edition != "Java" || profile.EulaAccepted, javaExecutable);
             UpdateSelection();
         }
@@ -798,6 +805,51 @@ public sealed class MainForm : Form
         }
     }
 
+    private void OpenBackupManager(bool restoreOnly)
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop this server before creating or restoring a world backup.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new BackupManagerForm(profile, directory, PortablePaths.Root, restoreOnly);
+        dialog.ShowDialog(this);
+    }
+
+    private void OpenServerProperties()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile)
+            return;
+        if (IsRunning(profile))
+        {
+            MessageBox.Show(this, "Stop the server before editing server.properties.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        using var dialog = new ServerPropertiesForm(directory, profile.Edition);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+            AppendConsole("Saved server.properties for " + profile.Name + ".");
+    }
+
+    private void OpenServerPerformanceSettings()
+    {
+        if (_profiles.SelectedItem is not ServerProfile profile || profile.Edition != "Java")
+            return;
+        using var dialog = new ServerProfileSettingsForm(profile);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _store.Save(profile);
+            AppendConsole("Saved Java memory settings for " + profile.Name + ": " + profile.MinRamMb + "–" + profile.MaxRamMb + " MB.");
+        }
+    }
+
     private void AppendConsole(string line)
     {
         if (IsDisposed)
@@ -806,6 +858,16 @@ public sealed class MainForm : Form
         {
             BeginInvoke(new Action(() => AppendConsole(line)));
             return;
+        }
+        try
+        {
+            var logDirectory = Path.Combine(PortablePaths.Root, "data", "logs");
+            Directory.CreateDirectory(logDirectory);
+            lock (LogWriteLock)
+                File.AppendAllText(Path.Combine(logDirectory, "misg-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log"), "[" + DateTime.Now.ToString("O") + "] " + line + Environment.NewLine);
+        }
+        catch
+        {
         }
         var pending = "";
         if (!_console.ReadOnly && _consoleInputStart > 0 && _consoleInputStart <= _console.TextLength)
