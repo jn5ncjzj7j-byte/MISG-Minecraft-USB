@@ -39,7 +39,7 @@ public sealed class ProfileStore
             try
             {
                 var profile = JsonSerializer.Deserialize<ServerProfile>(File.ReadAllText(file));
-                NaN
+                if (profile is not null && File.Exists(Path.Combine(Path.GetDirectoryName(file)!, profile.Executable.Replace('/', Path.DirectorySeparatorChar))))
                     profiles.Add(profile);
             }
             catch

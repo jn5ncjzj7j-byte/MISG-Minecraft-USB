@@ -13,10 +13,10 @@ public sealed class ServerMetrics
 
     public void ObserveOutput(string line)
     {
-        var playerMatch = Regex.Match(line, @"(?:There are\\s+)?(\\d+)(?:\\s*/\\s*\\d+)?(?:\\s+of a max of\\s+\\d+)?\\s+players? online", RegexOptions.IgnoreCase);
+        var playerMatch = Regex.Match(line, @"(?:There are\s+)?(\d+)(?:\s*/\s*\d+)?(?:\s+of a max of\s+\d+)?\s+players? online", RegexOptions.IgnoreCase);
         if (playerMatch.Success && int.TryParse(playerMatch.Groups[1].Value, out var players))
             _playersOnline = players;
-        var tpsMatch = Regex.Match(line, @"TPS[^0-9]*([0-9]+(?:\\.[0-9]+)?)", RegexOptions.IgnoreCase);
+        var tpsMatch = Regex.Match(line, @"TPS.*?:\s*([0-9]+(?:\.[0-9]+)?)", RegexOptions.IgnoreCase);
         if (tpsMatch.Success && double.TryParse(tpsMatch.Groups[1].Value, CultureInfo.InvariantCulture, out var tps))
             _tps = tps;
     }
