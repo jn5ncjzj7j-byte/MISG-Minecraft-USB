@@ -16,7 +16,7 @@ public sealed class BackupManagerForm : Form
         _serverDirectory = serverDirectory;
         _root = root;
         Text = "World backups · " + profile.Name;
-        Size = new Size(620, 440);
+        Size = new Size(620, 490);
         MinimumSize = new Size(540, 360);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(14, 17, 24);
@@ -39,12 +39,20 @@ public sealed class BackupManagerForm : Form
         restore.Click += (_, _) => RestoreSelected();
         Controls.Add(restore);
 
+        var export = MakeButton("Export selected", 18, 360, 150);
+        export.Click += (_, _) => ExportSelected();
+        Controls.Add(export);
+
+        var import = MakeButton("Import backup ZIP", 178, 360, 150);
+        import.Click += (_, _) => ImportBackup();
+        Controls.Add(import);
+
         var close = MakeButton("Close", 456, 316, 130);
         close.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
         close.DialogResult = DialogResult.Cancel;
         Controls.Add(close);
 
-        _status.Location = new Point(18, 365);
+        _status.Location = new Point(18, 410);
         _status.Size = new Size(568, 30);
         _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
         _status.ForeColor = Color.FromArgb(165, 175, 195);
@@ -95,6 +103,60 @@ public sealed class BackupManagerForm : Form
         catch (Exception ex)
         {
             _status.Text = "Restore failed: " + ex.Message;
+        }
+    }
+
+    private void ExportSelected()
+    {
+        if (_backups.SelectedItem is not BackupEntry backup)
+            return;
+        using var picker = new SaveFileDialog
+        {
+            FileName = Path.GetFileName(backup.FilePath),
+            Filter = "ZIP backup (*.zip)|*.zip"
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK)
+            return;
+        try
+        {
+            File.Copy(backup.FilePath, picker.FileName, true);
+            _status.Text = "Backup exported to " + picker.FileName;
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Export failed: " + ex.Message;
+        }
+    }
+
+    private void ImportBackup()
+    {
+        using var picker = new OpenFileDialog { Filter = "ZIP backup (*.zip)|*.zip", CheckFileExists = true };
+        if (picker.ShowDialog(this) != DialogResult.OK)
+            return;
+        try
+        {
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(picker.FileName))
+            {
+                if (archive.Entries.Count == 0)
+                    throw new InvalidDataException("The selected ZIP is empty.");
+                foreach (var entry in archive.Entries)
+                {
+                    var destination = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "misg-backup-check", entry.FullName));
+                    var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "misg-backup-check")) + Path.DirectorySeparatorChar;
+                    if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("The ZIP contains an unsafe file path.");
+                }
+            }
+            var backupDirectory = Path.Combine(_root, "data", "backups");
+            Directory.CreateDirectory(backupDirectory);
+            var destinationPath = Path.Combine(backupDirectory, _profile.Id + "_imported_" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip");
+            File.Copy(picker.FileName, destinationPath, true);
+            RefreshBackups();
+            _status.Text = "Backup imported. Select it and choose Restore selected when ready.";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Import failed: " + ex.Message;
         }
     }
 
