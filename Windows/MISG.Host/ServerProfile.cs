@@ -14,6 +14,9 @@ public sealed class ServerProfile
     public string Executable { get; set; } = "";
     public string MinecraftVersion { get; set; } = "1.21.1";
     public int JavaMajorVersion { get; set; } = 21;
+    public int MinRamMb { get; set; } = 1024;
+    public int MaxRamMb { get; set; } = 2048;
+    public string ExtraJvmArgs { get; set; } = "";
     public string CreatedAt { get; set; } = DateTimeOffset.Now.ToString("O");
 }
 

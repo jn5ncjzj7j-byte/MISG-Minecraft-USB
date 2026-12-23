@@ -39,8 +39,14 @@ public sealed class ServerRunner
             if (string.IsNullOrWhiteSpace(javaExecutable) || !File.Exists(javaExecutable))
                 throw new FileNotFoundException("The portable Java runtime could not be found.", javaExecutable);
             start.FileName = javaExecutable;
-            start.ArgumentList.Add("-Xms1G");
-            start.ArgumentList.Add("-Xmx2G");
+            var minRam = profile.MinRamMb < 512 ? 512 : profile.MinRamMb;
+            var maxRam = profile.MaxRamMb < minRam ? minRam : profile.MaxRamMb;
+            if (maxRam > 65536)
+                throw new InvalidOperationException("Maximum RAM cannot exceed 65536 MB.");
+            start.ArgumentList.Add("-Xms" + minRam + "M");
+            start.ArgumentList.Add("-Xmx" + maxRam + "M");
+            foreach (var argument in profile.ExtraJvmArgs.Split(" ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                start.ArgumentList.Add(argument);
             start.ArgumentList.Add("-jar");
             start.ArgumentList.Add(executablePath);
             start.ArgumentList.Add("nogui");
