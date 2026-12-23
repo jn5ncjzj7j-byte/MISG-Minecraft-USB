@@ -20,7 +20,7 @@ public sealed class ServerRunner
         if (IsRunning)
             throw new InvalidOperationException("A server is already running.");
 
-        NaN
+        var executablePath = Path.Combine(directory, profile.Executable.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(executablePath))
             throw new FileNotFoundException("The server file could not be found.", executablePath);
 
