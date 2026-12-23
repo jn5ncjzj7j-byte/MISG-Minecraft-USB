@@ -12,6 +12,14 @@ The installed `MISG.Host.exe` manages Minecraft servers. The setup application c
 
 On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes. Java setup downloads supported Vanilla, Paper, or Fabric server files and the matching portable Java runtime. Both editions creates a Java Paper or Fabric profile and downloads Geyser and Floodgate. Standalone Bedrock server setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic standalone Bedrock package downloads are not implemented. The Java setup requires explicit EULA acceptance. The optional automation system lets users right-click one server profile and set it as the single automatic server. The Settings window can enable or disable automatic server startup and install a small Windows USB monitor in the current user's Local AppData folder. When Windows starts, that monitor waits for a MISG USB drive, reads its automation settings, and launches MISG with the selected server when the USB is connected. MISG's server profiles, worlds, runtimes, mods, plugins, and backups remain on the USB; only the small drive-detection monitor and its Startup shortcut are stored on the PC. Disabling Windows startup removes the shortcut.
 
+## Platform scope and repository architecture
+
+MISG is maintained in one repository. The current release target is **Windows only**. The current installer, host application, background agent, USB integration, and build workflow are Windows-specific.
+
+Linux is a possible future target. When Linux support is started, it should be added inside this repository as a separate platform implementation. Shared server-management logic should be extracted or reused where it is genuinely platform-independent, while installers, process management, file-system integration, and desktop integration remain platform-specific. Do not add placeholder Linux binaries or claim Linux support before they are implemented and tested.
+
+macOS is not currently planned. iOS and iPadOS are separate app platforms and are not part of the current Windows USB application.
+
 ## Requirements
 
 ### USB drive space
@@ -86,7 +94,7 @@ dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-con
 
 ## Roadmap
 
-- [x] Single-file bootstrap installer
+- [x] Single-file Windows bootstrap installer
 - [x] Automatic package download and SHA-256 verification
 - [x] Install complete application to USB
 - [x] USB-to-USB copy
@@ -100,6 +108,7 @@ dotnet publish src/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-con
 - [ ] Additional Java server software installers
 - [ ] Server properties editor
 - [ ] Scheduled world backups
+- [ ] Linux platform implementation (future; not currently supported)
 
 ## Disclaimer
 
