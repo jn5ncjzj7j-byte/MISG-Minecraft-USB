@@ -201,6 +201,11 @@ public sealed class MainForm : Form
         };
         main.Controls.Add(_console, 0, 3);
 
+        var softwareButton = MakeButton("Software Manager", Color.FromArgb(55, 62, 78), Color.White);
+        softwareButton.Size = new Size(160, 42);
+        softwareButton.Click += (_, _) => OpenSoftwareManager();
+        actions.Controls.Add(softwareButton);
+
         var playitButton = MakeButton("Playit Setup", Color.FromArgb(55, 62, 78), Color.White);
         playitButton.Size = new Size(145, 42);
         playitButton.Click += (_, _) => { using var setup = new PlayitSetupForm(); setup.ShowDialog(this); };
@@ -259,6 +264,20 @@ public sealed class MainForm : Form
         WindowState = FormWindowState.Normal;
         Activate();
         _trayIcon.Visible = true;
+    }
+
+    private void OpenSoftwareManager()
+    {
+        var profile = _profiles.SelectedItem as ServerProfile;
+        if (profile is not null && _runners.TryGetValue(profile.Id, out var runner) && runner.IsRunning)
+        {
+            MessageBox.Show(this, "Stop this server before installing server components.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var manager = new SoftwareManagerForm(_store, profile);
+        manager.ShowDialog(this);
+        RefreshProfiles();
     }
 
     private void OpenAutomationSettings()
