@@ -31,7 +31,7 @@ These are source-code implementation claims, not a claim that every feature has 
 
 **Release status:** The workflow is configured to publish a GitHub Release when a version tag is pushed. A successful PR build is not itself a published release.
 
-</details>>
+</details>
 
 <details>
 <summary>Platform scope and repository architecture</summary>
@@ -145,7 +145,7 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 <details>
 <summary>Roadmap</summary>
 
-**Implementation roadmap: 86% (24 of 28 milestones have source-code implementations).**
+**Implementation roadmap: 85% (23 of 27 milestones have source-code implementations).**
 
 The percentage tracks implementation milestones only. It is not a test-pass rate or a release-readiness score. Items marked complete still require Windows runtime verification.
 
@@ -177,7 +177,7 @@ The percentage tracks implementation milestones only. It is not a test-pass rate
 - [ ] Complete hands-on Windows tests for install, server creation, startup, software switching, backups, Playit, and automation
 - [ ] Complete USB portability tests across different PCs, drive letters, reconnects, and uninstall scenarios
 
-</details>>
+</details>
 
 <details>
 <summary>Disclaimer</summary>
