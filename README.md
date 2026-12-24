@@ -96,6 +96,8 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 
 ## Roadmap
 
+**Progress: 67% (10/15 items complete)**
+
 - [x] Single-file Windows bootstrap installer
 - [x] Automatic package download and SHA-256 verification
 - [x] Install complete application to USB
