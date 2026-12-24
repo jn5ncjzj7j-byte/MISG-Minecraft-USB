@@ -31,7 +31,7 @@
 
 **สถานะ Release:** Workflow เตรียมไว้ให้เผยแพร่ GitHub Release เมื่อ Push Version Tag แล้ว การ Build ผ่านใน PR ไม่ได้หมายความว่ามีการเผยแพร่ Release แล้ว
 
-</details>>
+</details>
 
 <details>
 <summary>ขอบเขตแพลตฟอร์มและโครงสร้าง Repository</summary>
@@ -145,7 +145,7 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 <details>
 <summary>แผนพัฒนาต่อ</summary>
 
-**ความคืบหน้าด้านการพัฒนา: 86% (มีโค้ดแล้ว 24 จาก 28 รายการ)**
+**ความคืบหน้าด้านการพัฒนา: 85% (มีโค้ดแล้ว 23 จาก 27 รายการ)**
 
 เปอร์เซ็นต์นี้นับเฉพาะรายการที่มีการพัฒนาโค้ดแล้ว ไม่ใช่อัตราการทดสอบผ่านหรือคะแนนความพร้อมสำหรับเผยแพร่ รายการที่ทำเครื่องหมายว่าเสร็จแล้วยังต้องทดสอบการทำงานจริงบน Windows
 
@@ -177,7 +177,7 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 - [ ] ทดสอบ Windows จริงให้ครบทั้งติดตั้ง สร้างเซิร์ฟเวอร์ เปิดใช้งาน เปลี่ยนซอฟต์แวร์ Backup, Playit และระบบอัตโนมัติ
 - [ ] ทดสอบการพกพา USB ระหว่างคอมพิวเตอร์หลายเครื่อง การเปลี่ยนอักษรไดรฟ์ การถอด/เสียบใหม่ และการถอนการติดตั้ง
 
-</details>>
+</details>
 
 <details>
 <summary>ข้อจำกัดความรับผิดชอบ</summary>
