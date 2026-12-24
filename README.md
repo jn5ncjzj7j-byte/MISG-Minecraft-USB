@@ -1,10 +1,12 @@
-# MISG Minecraft Server USB
+<details>
+<summary>MISG Minecraft Server USB</summary>
 
 > **Language:** [English](README.md) · [ภาษาไทย](README.th.md)
 
 A portable Windows application for hosting Minecraft Java Edition, Bedrock Edition, or both from a USB drive.
 
-## Current status
+<details>
+<summary>Current status</summary>
 
 The Windows download contains a single-file bootstrap installer named `MISG.Setup.exe`. Run it, choose a USB destination, and select Download and Install. The installer downloads the latest published MISG package in the background, verifies its SHA-256 checksum, extracts it temporarily, and installs the complete MISG application to the USB. Users do not need to download or extract the ZIP manually. The USB contains `MISG.Host.exe` and all required application assets after installation.
 
@@ -12,7 +14,10 @@ The installed `MISG.Host.exe` manages Minecraft servers. The setup application c
 
 On first setup, MISG asks where to store server profiles, worlds, backups, downloads, and Java runtimes. Java setup downloads supported Vanilla, Paper, or Fabric server files and the matching portable Java runtime. Both editions creates a Java Paper or Fabric profile and downloads Geyser and Floodgate. Standalone Bedrock server setup currently imports an already extracted official Bedrock Dedicated Server folder; automatic standalone Bedrock package downloads are not implemented. The Java setup requires explicit EULA acceptance. The optional automation system lets users right-click one server profile and set it as the single automatic server. The Settings window can enable or disable automatic server startup and install a small Windows USB monitor in the current user's Local AppData folder. When Windows starts, that monitor waits for a MISG USB drive, reads its automation settings, and launches MISG with the selected server when the USB is connected. MISG's server profiles, worlds, runtimes, mods, plugins, and backups remain on the USB; only the small drive-detection monitor and its Startup shortcut are stored on the PC. Disabling Windows startup removes the shortcut.
 
-## Platform scope and repository architecture
+</details>
+
+<details>
+<summary>Platform scope and repository architecture</summary>
 
 MISG is maintained in one repository. The current release target is **Windows only**. All Windows application source projects are grouped under `Windows/`: `MISG.Host`, `MISG.Agent`, and `MISG.Setup`. The build workflow and documentation remain at the repository root.
 
@@ -20,9 +25,13 @@ Linux is a possible future target. When Linux support is started, it should be a
 
 macOS is not currently planned. iOS and iPadOS are separate app platforms and are not part of the current Windows USB application.
 
-## Requirements
+</details>
 
-### USB drive space
+<details>
+<summary>Requirements</summary>
+
+<details>
+<summary>USB drive space</summary>
 
 | USB capacity | Recommendation |
 |---|---|
@@ -34,7 +43,10 @@ The installer displays this requirement before installation. These are free-spac
 
 Use a USB 3.0 or faster drive. A portable SSD is preferable for large worlds and frequent writes.
 
-### Host PC specifications
+</details>
+
+<details>
+<summary>Host PC specifications</summary>
 
 | Component | Minimum | Recommended |
 |---|---|---|
@@ -44,7 +56,12 @@ Use a USB 3.0 or faster drive. A portable SSD is preferable for large worlds and
 | Storage | USB drive with free space | USB 3.0 or portable SSD |
 | Network | Stable internet or local network | Wired Ethernet |
 
-## Download and install
+</details>
+
+</details>
+
+<details>
+<summary>Download and install</summary>
 
 1. Download only `MISG.Setup.exe` from the latest GitHub Actions build artifact or versioned GitHub Release.
 2. Run `MISG.Setup.exe` on a Windows x64 PC.
@@ -54,7 +71,10 @@ Use a USB 3.0 or faster drive. A portable SSD is preferable for large worlds and
 
 A versioned GitHub Release must be published for the bootstrap installer to find the latest package. The installer requires an internet connection for the initial download. It does not need administrator access for a normal user-writable USB folder.
 
-## Portable USB layout
+</details>
+
+<details>
+<summary>Portable USB layout</summary>
 
 The application and its data are stored on the USB:
 
@@ -72,7 +92,10 @@ MISG/
 
 Stop the server and wait for it to exit before ejecting the USB.
 
-## Server software
+</details>
+
+<details>
+<summary>Server software</summary>
 
 - Java: downloads supported Vanilla, Paper, or Fabric server files and a matching USB-local Java runtime.
 - Bedrock: imports an extracted official Bedrock Dedicated Server folder.
@@ -80,11 +103,17 @@ Stop the server and wait for it to exit before ejecting the USB.
 
 MISG does not bundle Minecraft server binaries. Obtain server software from its official publisher and comply with its terms.
 
-## Networking and Playit
+</details>
+
+<details>
+<summary>Networking and Playit</summary>
 
 A server may be reachable by other devices on the local network. Router port forwarding is not configured automatically. The optional Playit onboarding explains how to use the third-party service; users still need to sign in and configure their own tunnel. Windows Firewall may ask for permission when a server starts.
 
-## Build
+</details>
+
+<details>
+<summary>Build</summary>
 
 Run these commands from the repository root in PowerShell:
 
@@ -94,7 +123,10 @@ dotnet publish Windows/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self
 dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
 ```
 
-## Roadmap
+</details>
+
+<details>
+<summary>Roadmap</summary>
 
 **Progress: 67% (10/15 items complete)**
 
@@ -114,6 +146,13 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 - [ ] Scheduled world backups
 - [ ] Linux platform implementation (future; not currently supported)
 
-## Disclaimer
+</details>
+
+<details>
+<summary>Disclaimer</summary>
 
 MISG Minecraft Server USB is an independent community project and is not affiliated with or endorsed by Mojang or Microsoft. Minecraft is a trademark of Microsoft.
+
+</details>
+
+</details>
