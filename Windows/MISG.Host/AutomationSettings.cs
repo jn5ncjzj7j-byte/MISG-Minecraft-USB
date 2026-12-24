@@ -8,6 +8,9 @@ public sealed class AutomationSettings
     public bool Enabled { get; set; }
     public bool RunAtWindowsStartup { get; set; }
     public bool AutoConnectPlayit { get; set; }
+    public bool AutoRestartOnCrash { get; set; }
+    public bool ScheduledRestartEnabled { get; set; }
+    public string ScheduledRestartTime { get; set; } = "04:00";
     public string AutomaticServerId { get; set; } = "";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };

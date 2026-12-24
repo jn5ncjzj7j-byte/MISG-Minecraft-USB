@@ -58,10 +58,14 @@ public static class MinecraftServerDownloader
                 : JavaRuntimeManager.GetRequiredMajor(version);
 
         string downloadUrl;
+        string? expectedSha1 = null;
         if (software.Equals("Vanilla", StringComparison.OrdinalIgnoreCase))
         {
-            downloadUrl = metadata.RootElement.GetProperty("downloads").GetProperty("server").GetProperty("url").GetString()
+            var server = metadata.RootElement.GetProperty("downloads").GetProperty("server");
+            downloadUrl = server.GetProperty("url").GetString()
                 ?? throw new InvalidDataException("Mojang did not provide a server download for this version.");
+            if (server.TryGetProperty("sha1", out var sha1Element))
+                expectedSha1 = sha1Element.GetString();
         }
         else if (software.Equals("Paper", StringComparison.OrdinalIgnoreCase))
         {
@@ -71,42 +75,90 @@ public static class MinecraftServerDownloader
         {
             downloadUrl = await GetFabricDownloadUrlAsync(version, cancellationToken);
         }
+        else if (software.Equals("Purpur", StringComparison.OrdinalIgnoreCase))
+        {
+            downloadUrl = "https://api.purpurmc.org/v2/purpur/" + Uri.EscapeDataString(version) + "/latest/download";
+        }
         else
         {
             throw new NotSupportedException($"Automatic downloads for {software} are not available yet.");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(destination))
+            ?? throw new InvalidOperationException("The destination folder could not be determined.");
+        Directory.CreateDirectory(directory);
         var temporary = destination + ".download";
+        const int maxAttempts = 3;
+        Exception? lastFailure = null;
+
         try
         {
-            progress?.Invoke($"Downloading {software} for Minecraft {version}...");
-            using var response = await Client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
-            await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-                await input.CopyToAsync(output, cancellationToken);
-            var fileInfo = new FileInfo(temporary);
-            if (fileInfo.Length < 64 * 1024)
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                var preview = await File.ReadAllTextAsync(temporary, cancellationToken);
-                preview = preview.Length > 240 ? preview[..240] : preview;
-                throw new InvalidDataException($"The server download was only {fileInfo.Length:N0} bytes. The download source may have returned an error page instead of a JAR. Response type: {response.Content.Headers.ContentType?.MediaType ?? "unknown"}. Details: {preview}");
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    progress?.Invoke(attempt == 1
+                        ? $"Downloading {software} for Minecraft {version}..."
+                        : $"Retrying {software} download (attempt {attempt} of {maxAttempts})...");
+
+                    string contentType;
+                    using (var response = await Client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+                    {
+                        response.EnsureSuccessStatusCode();
+                        contentType = response.Content.Headers.ContentType?.MediaType ?? "unknown";
+                        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+                        await using var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
+                        await input.CopyToAsync(output, cancellationToken);
+                    }
+
+                    var fileInfo = new FileInfo(temporary);
+                    if (fileInfo.Length < 64 * 1024)
+                    {
+                        var preview = await File.ReadAllTextAsync(temporary, cancellationToken);
+                        preview = preview.Length > 240 ? preview[..240] : preview;
+                        throw new InvalidDataException($"The server download was only {fileInfo.Length:N0} bytes. The source may have returned an error page instead of a JAR. Content type: {contentType}. Details: {preview}");
+                    }
+
+                    await using (var validation = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        var signature = new byte[4];
+                        var read = await validation.ReadAsync(signature, cancellationToken);
+                        if (read < 4 || signature[0] != 0x50 || signature[1] != 0x4B ||
+                            !((signature[2] == 0x03 && signature[3] == 0x04) ||
+                              (signature[2] == 0x05 && signature[3] == 0x06) ||
+                              (signature[2] == 0x07 && signature[3] == 0x08)))
+                            throw new InvalidDataException($"The downloaded file is not a valid Java server JAR. Received {fileInfo.Length:N0} bytes.");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(expectedSha1))
+                    {
+                        string actualSha1;
+                        await using (var hashStream = File.OpenRead(temporary))
+                            actualSha1 = Convert.ToHexString(await System.Security.Cryptography.SHA1.HashDataAsync(hashStream, cancellationToken)).ToLowerInvariant();
+
+                        if (!actualSha1.Equals(expectedSha1, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("The downloaded server JAR did not match Mojang's published SHA-1 checksum.");
+
+                        progress?.Invoke("Checksum verified against Mojang's published SHA-1.");
+                    }
+
+                    File.Move(temporary, destination, true);
+                    progress?.Invoke($"Downloaded {software} for Minecraft {version}. Java {javaMajor} is required.");
+                    return destination;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && attempt < maxAttempts)
+                {
+                    lastFailure = ex;
+                    if (File.Exists(temporary))
+                        File.Delete(temporary);
+                    var delaySeconds = Math.Pow(2, attempt);
+                    progress?.Invoke($"Download attempt {attempt} failed: {ex.Message}. Retrying in {delaySeconds:N0}s...");
+                    await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken);
+                }
             }
 
-            await using (var validation = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                var signature = new byte[4];
-                var read = await validation.ReadAsync(signature, cancellationToken);
-                if (read < 4 || signature[0] != 0x50 || signature[1] != 0x4B ||
-                    !((signature[2] == 0x03 && signature[3] == 0x04) ||
-                      (signature[2] == 0x05 && signature[3] == 0x06) ||
-                      (signature[2] == 0x07 && signature[3] == 0x08)))
-                    throw new InvalidDataException($"The downloaded file is not a valid Java server JAR. Received {fileInfo.Length:N0} bytes with content type {response.Content.Headers.ContentType?.MediaType ?? "unknown"}.");
-            }
-            File.Move(temporary, destination, true);
-            progress?.Invoke($"Downloaded {software} for Minecraft {version}. Java {javaMajor} is required.");
-            return destination;
+            throw lastFailure ?? new InvalidOperationException("The download failed after multiple attempts.");
         }
         finally
         {
