@@ -102,6 +102,8 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 
 ## แผนพัฒนาต่อ
 
+**ความคืบหน้า: 67% (เสร็จแล้ว 10 จาก 15 รายการ)**
+
 - [x] ตัวติดตั้ง Windows แบบไฟล์เดียว
 - [x] ดาวน์โหลดแพ็กเกจและตรวจสอบ SHA-256 อัตโนมัติ
 - [x] ติดตั้งแอปทั้งหมดลง USB
