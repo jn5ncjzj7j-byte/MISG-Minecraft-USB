@@ -1,10 +1,12 @@
-# MISG Minecraft Server USB
+<details>
+<summary>MISG Minecraft Server USB</summary>
 
 > **ภาษา / Language:** [English](README.md) · [ภาษาไทย](README.th.md)
 
 โปรแกรม Windows แบบพกพาสำหรับเปิดเซิร์ฟเวอร์ Minecraft Java Edition, Bedrock Edition หรือทั้งสองแบบจาก USB
 
-## สถานะปัจจุบัน
+<details>
+<summary>สถานะปัจจุบัน</summary>
 
 ไฟล์ติดตั้ง Windows ใช้ไฟล์เดียวชื่อ `MISG.Setup.exe` เปิดโปรแกรม เลือก USB แล้วกดดาวน์โหลดและติดตั้ง ตัวติดตั้งจะดาวน์โหลดแพ็กเกจ MISG รุ่นล่าสุด ตรวจสอบค่า SHA-256 แตกไฟล์ไว้ในโฟลเดอร์ชั่วคราว แล้วติดตั้งโปรแกรมทั้งหมดลง USB โดยอัตโนมัติ ผู้ใช้ไม่จำเป็นต้องดาวน์โหลดหรือแตก ZIP เอง
 
@@ -18,7 +20,10 @@
 
 การตั้งค่าเซิร์ฟเวอร์ Java ต้องให้ผู้ใช้ยอมรับ EULA ด้วยตนเอง ระบบอัตโนมัติแบบเลือกเซิร์ฟเวอร์หนึ่งรายการสามารถตั้งค่าได้จากเมนูคลิกขวาที่โปรไฟล์ และเปิดหรือปิดได้ใน Settings โปรแกรมตรวจจับ USB ขนาดเล็กสำหรับ Windows จะอยู่ในโฟลเดอร์ Local AppData ของคอมพิวเตอร์ เพื่อรอเปิด MISG เมื่อพบ USB ที่ตั้งค่าไว้ ส่วนข้อมูลเซิร์ฟเวอร์ โลกเกม Runtime ม็อด ปลั๊กอิน และข้อมูลสำรองจะอยู่บน USB การปิดการเริ่มพร้อม Windows จะลบทางลัดเริ่มต้นระบบออก
 
-## ขอบเขตแพลตฟอร์มและโครงสร้าง Repository
+</details>
+
+<details>
+<summary>ขอบเขตแพลตฟอร์มและโครงสร้าง Repository</summary>
 
 MISG จะพัฒนาและเก็บโค้ดทั้งหมดไว้ใน Repository เดียว โดยรุ่นปัจจุบันรองรับ **Windows เท่านั้น** โค้ดแอป Windows ทั้งหมดจะอยู่ในโฟลเดอร์ `Windows/` ได้แก่ `MISG.Host`, `MISG.Agent` และ `MISG.Setup` ส่วน Build Workflow และเอกสารยังอยู่ที่โฟลเดอร์หลักของ Repository
 
@@ -26,9 +31,13 @@ Linux เป็นแพลตฟอร์มที่อาจเพิ่ม�
 
 ขณะนี้ยังไม่มีแผนรองรับ macOS ส่วน iOS และ iPadOS เป็นแพลตฟอร์มแอปแยกต่างหาก ไม่ได้อยู่ในขอบเขตของแอป Windows USB รุ่นปัจจุบัน
 
-## ความต้องการของระบบ
+</details>
 
-### พื้นที่ USB
+<details>
+<summary>ความต้องการของระบบ</summary>
+
+<details>
+<summary>พื้นที่ USB</summary>
 
 | ความจุ USB | คำแนะนำ |
 |---|---|
@@ -40,7 +49,10 @@ Linux เป็นแพลตฟอร์มที่อาจเพิ่ม�
 
 แนะนำ USB 3.0 หรือเร็วกว่า หากมีโลกเกมขนาดใหญ่และมีการเขียนข้อมูลบ่อย ควรใช้ Portable SSD
 
-### คอมพิวเตอร์ที่ใช้เปิดเซิร์ฟเวอร์
+</details>
+
+<details>
+<summary>คอมพิวเตอร์ที่ใช้เปิดเซิร์ฟเวอร์</summary>
 
 | อุปกรณ์ | ขั้นต่ำ | แนะนำ |
 |---|---|---|
@@ -50,7 +62,12 @@ Linux เป็นแพลตฟอร์มที่อาจเพิ่ม�
 | พื้นที่จัดเก็บ | USB ที่มีพื้นที่ว่าง | USB 3.0 หรือ Portable SSD |
 | เครือข่าย | อินเทอร์เน็ตหรือเครือข่ายภายในที่เสถียร | Ethernet แบบสาย |
 
-## ดาวน์โหลดและติดตั้ง
+</details>
+
+</details>
+
+<details>
+<summary>ดาวน์โหลดและติดตั้ง</summary>
 
 1. ดาวน์โหลดเฉพาะไฟล์ `MISG.Setup.exe` จาก GitHub Actions Artifact รุ่นล่าสุด หรือ GitHub Release ที่เผยแพร่แล้ว
 2. เปิด `MISG.Setup.exe` บนคอมพิวเตอร์ Windows x64
@@ -60,7 +77,10 @@ Linux เป็นแพลตฟอร์มที่อาจเพิ่ม�
 
 ตัวติดตั้งแบบเริ่มต้นต้องมี GitHub Release ที่เผยแพร่แล้ว เพื่อให้ค้นหาแพ็กเกจรุ่นล่าสุดได้ และต้องเชื่อมต่ออินเทอร์เน็ตในระหว่างดาวน์โหลดครั้งแรก โดยปกติไม่ต้องใช้สิทธิ์ Administrator หาก USB อนุญาตให้เขียนไฟล์ได้
 
-## โครงสร้าง USB
+</details>
+
+<details>
+<summary>โครงสร้าง USB</summary>
 
 โปรแกรมและข้อมูลจะถูกเก็บไว้บน USB:
 
@@ -78,7 +98,10 @@ MISG/
 
 หยุดเซิร์ฟเวอร์และรอให้โปรแกรมปิดการทำงานก่อนถอด USB ทุกครั้ง
 
-## ซอฟต์แวร์เซิร์ฟเวอร์
+</details>
+
+<details>
+<summary>ซอฟต์แวร์เซิร์ฟเวอร์</summary>
 
 - **Java:** ดาวน์โหลด Vanilla, Paper หรือ Fabric พร้อม Java Runtime ที่ตรงกับเวอร์ชัน
 - **Bedrock:** นำเข้าโฟลเดอร์ Bedrock Dedicated Server ที่แตกไฟล์แล้ว
@@ -86,11 +109,17 @@ MISG/
 
 MISG ไม่ได้รวมไฟล์เซิร์ฟเวอร์ Minecraft ไว้ในตัว ผู้ใช้ต้องดาวน์โหลดซอฟต์แวร์เซิร์ฟเวอร์จากผู้เผยแพร่อย่างเป็นทางการและปฏิบัติตามเงื่อนไขการใช้งาน
 
-## เครือข่ายและ Playit
+</details>
+
+<details>
+<summary>เครือข่ายและ Playit</summary>
 
 เซิร์ฟเวอร์สามารถเปิดให้เครื่องอื่นในเครือข่ายเดียวกันเชื่อมต่อได้ การตั้งค่า Port Forwarding ของเราเตอร์ไม่ได้ทำโดยอัตโนมัติ ส่วนการแนะนำ Playit เป็นบริการจากบุคคลที่สาม ผู้ใช้ยังต้องลงชื่อเข้าใช้และตั้งค่า Tunnel ของตนเอง Windows Firewall อาจถามสิทธิ์เมื่อเริ่มเซิร์ฟเวอร์
 
-## การ Build
+</details>
+
+<details>
+<summary>การ Build</summary>
 
 รันคำสั่งเหล่านี้จากโฟลเดอร์หลักของ Repository ด้วย PowerShell:
 
@@ -100,7 +129,10 @@ dotnet publish Windows/MISG.Agent/MISG.Agent.csproj -c Release -r win-x64 --self
 dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o setup-publish
 ```
 
-## แผนพัฒนาต่อ
+</details>
+
+<details>
+<summary>แผนพัฒนาต่อ</summary>
 
 **ความคืบหน้า: 67% (เสร็จแล้ว 10 จาก 15 รายการ)**
 
@@ -120,6 +152,13 @@ dotnet publish Windows/MISG.Setup/MISG.Setup.csproj -c Release -r win-x64 --self
 - [ ] สำรองข้อมูลโลกเกมตามกำหนดเวลา
 - [ ] พัฒนาแพลตฟอร์ม Linux ในอนาคต (ยังไม่รองรับในปัจจุบัน)
 
-## ข้อจำกัดความรับผิดชอบ
+</details>
+
+<details>
+<summary>ข้อจำกัดความรับผิดชอบ</summary>
 
 MISG Minecraft Server USB เป็นโปรเจกต์ชุมชนอิสระ ไม่ได้เป็นพันธมิตรหรือได้รับการรับรองจาก Mojang หรือ Microsoft ชื่อ Minecraft เป็นเครื่องหมายการค้าของ Microsoft
+
+</details>
+
+</details>
