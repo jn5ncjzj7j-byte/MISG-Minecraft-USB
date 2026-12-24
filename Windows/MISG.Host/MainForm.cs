@@ -285,8 +285,13 @@ public sealed class MainForm : Form
 
     private void OpenSoftwareManager()
     {
-        var profile = _profiles.SelectedItem as ServerProfile;
-        if (profile is not null && _runners.TryGetValue(profile.Id, out var runner) && runner.IsRunning)
+        if (_profiles.SelectedItem is not ServerProfile profile)
+        {
+            MessageBox.Show(this, "Select a server first.", "No server selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        if (_runners.TryGetValue(profile.Id, out var runner) && runner.IsRunning)
         {
             MessageBox.Show(this, "Stop this server before installing server components.", "Server is running", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
