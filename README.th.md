@@ -1,5 +1,4 @@
-<details>
-<summary>MISG Minecraft Server USB</summary>
+# MISG Minecraft Server USB
 
 > **ภาษา / Language:** [English](README.md) · [ภาษาไทย](README.th.md)
 
@@ -161,4 +160,3 @@ MISG Minecraft Server USB เป็นโปรเจกต์ชุมชนอ
 
 </details>
 
-</details>
