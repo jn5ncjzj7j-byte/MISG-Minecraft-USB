@@ -18,7 +18,28 @@ permissions:
   contents: write
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      - name: Check out latest branch commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - name: Detect documentation-only commit
+        id: filter
+        shell: pwsh
+        run: |
+          $changed = @(git diff --name-only HEAD^ HEAD)
+          $nonDocs = @($changed | Where-Object { $_ -notin @('README.md', 'README.th.md') })
+          $docsOnly = $changed.Count -gt 0 -and $nonDocs.Count -eq 0
+          "docs_only=$($docsOnly.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
   build:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: windows-latest
     env:
       MISG_SIGNING_CERTIFICATE_PFX_BASE64: ${{ secrets.MISG_SIGNING_CERTIFICATE_PFX_BASE64 }}
