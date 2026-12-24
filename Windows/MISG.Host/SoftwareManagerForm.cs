@@ -10,11 +10,11 @@ public sealed class SoftwareManagerForm : Form
     private readonly ServerProfile _profile;
     private readonly Label _current = new();
     private readonly ComboBox _softwareBox = new();
+    private readonly Button _softwareInstall = new();
+    private readonly ComboBox _javaVersion = new();
+    private readonly Button _javaInstall = new();
+    private readonly Button _crossplayInstall = new();
     private readonly Label _status = new();
-    private readonly Button _install = new();
-    private readonly Button _close = new();
-    private readonly Color _background = Color.FromArgb(14, 17, 24);
-    private readonly Color _accent = Color.FromArgb(105, 92, 255);
 
     public SoftwareManagerForm(ProfileStore store, ServerProfile profile)
     {
@@ -22,82 +22,112 @@ public sealed class SoftwareManagerForm : Form
         _profile = profile;
 
         Text = "Software Manager";
-        Size = new Size(560, 400);
-        MinimumSize = new Size(520, 380);
+        ClientSize = new Size(690, 620);
+        MinimumSize = new Size(650, 560);
         StartPosition = FormStartPosition.CenterParent;
-        BackColor = _background;
+        BackColor = Color.FromArgb(14, 17, 24);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
+        AutoScroll = true;
 
-        Controls.Add(new Label { Text = "Server software", Font = new Font("Segoe UI", 17, FontStyle.Bold), AutoSize = true, Location = new Point(24, 20) });
+        Controls.Add(new Label { Text = "Software Manager", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true, Location = new Point(28, 22) });
+        Controls.Add(new Label { Text = "Install and manage server software and tools on your selected MISG storage.", ForeColor = Color.Silver, AutoSize = true, Location = new Point(31, 64) });
 
-        _current.ForeColor = Color.Silver;
-        _current.AutoSize = true;
-        _current.MaximumSize = new Size(480, 0);
-        _current.Location = new Point(26, 58);
-        Controls.Add(_current);
+        var y = 108;
 
-        if (!profile.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase))
+        if (profile.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase))
         {
-            _current.Text = "Bedrock servers use the official Mojang server executable. Alternate Java server software is not available for this server.";
-            var closeOnly = MakeCloseButton();
-            closeOnly.Location = new Point(26, 120);
-            Controls.Add(closeOnly);
-            CancelButton = closeOnly;
-            return;
+            var softwareCard = CreateCard("Server software", "", y, 110);
+            _current.ForeColor = Color.FromArgb(180, 190, 207);
+            _current.AutoSize = true;
+            _current.MaximumSize = new Size(400, 0);
+            _current.Location = new Point(18, 40);
+            UpdateCurrentLabel();
+            softwareCard.Controls.Add(_current);
+
+            _softwareBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _softwareBox.Items.AddRange(JavaSoftwareOptions);
+            _softwareBox.SelectedItem = JavaSoftwareOptions.Contains(profile.ServerSoftware) ? profile.ServerSoftware : JavaSoftwareOptions[0];
+            _softwareBox.SetBounds(450, 16, 165, 34);
+            softwareCard.Controls.Add(_softwareBox);
+
+            _softwareInstall = CreateButton("Install / Switch", 450, 58);
+            _softwareInstall.Click += async (_, _) => await InstallSelectedSoftwareAsync();
+            softwareCard.Controls.Add(_softwareInstall);
+            y += 124;
+        }
+        else
+        {
+            CreateCard("Server software", "Bedrock servers run the official Mojang executable. There is no alternate server software to install for this server.", y, 90);
+            y += 104;
         }
 
-        UpdateCurrentLabel();
+        var playitCard = CreateCard("Playit", "Download the official signed Windows agent to the USB, then launch it for account sign-in and tunnel setup.", y, 110);
+        var playitButton = CreateButton("Install / Open Playit", 450, 58);
+        playitButton.Click += (_, _) => { using var form = new PlayitSetupForm(); form.ShowDialog(this); };
+        playitCard.Controls.Add(playitButton);
+        y += 124;
 
-        Controls.Add(new Label { Text = "Install or switch to", Location = new Point(26, 102), AutoSize = true, ForeColor = Color.Silver });
-        _softwareBox.Location = new Point(26, 128);
-        _softwareBox.Size = new Size(260, 32);
-        _softwareBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        _softwareBox.Items.AddRange(JavaSoftwareOptions);
-        _softwareBox.SelectedItem = JavaSoftwareOptions.Contains(profile.ServerSoftware) ? profile.ServerSoftware : JavaSoftwareOptions[0];
-        Controls.Add(_softwareBox);
+        var javaCard = CreateCard("Java Runtime", "Install a portable Eclipse Temurin Java runtime into MISG storage. New Java servers also install their required runtime automatically.", y, 110);
+        _javaVersion.DropDownStyle = ComboBoxStyle.DropDownList;
+        _javaVersion.Items.AddRange(new object[] { "8", "16", "17", "21", "25" });
+        _javaVersion.SelectedItem = "21";
+        _javaVersion.SetBounds(450, 16, 80, 34);
+        javaCard.Controls.Add(_javaVersion);
+        _javaInstall = CreateButton("Install Java", 450, 58);
+        _javaInstall.Click += async (_, _) => await InstallJavaAsync();
+        javaCard.Controls.Add(_javaInstall);
+        y += 124;
 
-        Controls.Add(new Label
-        {
-            Text = "Changing server software can replace executable files in this server folder. Back up your server before switching. World and configuration files are not intentionally removed.",
-            Location = new Point(26, 172),
-            Size = new Size(480, 54),
-            ForeColor = Color.FromArgb(160, 170, 190)
-        });
+        var crossplayEligible = profile.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase) &&
+            (profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) || profile.ServerSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase));
+        var crossplayDescription = crossplayEligible
+            ? $"Selected server: {profile.Name} · {profile.ServerSoftware} {profile.MinecraftVersion}. Geyser and Floodgate will be installed into this server's plugins or mods folder."
+            : "Select a Java Paper or Fabric server to install Bedrock cross-play components (Geyser + Floodgate).";
+        var crossplayCard = CreateCard("Geyser + Floodgate (Bedrock cross-play)", crossplayDescription, y, 110);
+        _crossplayInstall = CreateButton("Install cross-play", 450, 58);
+        _crossplayInstall.Enabled = crossplayEligible;
+        _crossplayInstall.Click += async (_, _) => await InstallCrossplayAsync();
+        crossplayCard.Controls.Add(_crossplayInstall);
+        y += 124;
 
-        _status.Location = new Point(26, 232);
-        _status.Size = new Size(480, 55);
-        _status.ForeColor = Color.Silver;
+        _status.Text = "Ready.";
+        _status.ForeColor = Color.FromArgb(165, 178, 198);
+        _status.Location = new Point(31, y);
+        _status.Size = new Size(625, 42);
         Controls.Add(_status);
+        y += 48;
 
-        _install.Text = "Install";
-        _install.Location = new Point(26, 300);
-        _install.Size = new Size(140, 42);
-        _install.BackColor = _accent;
-        _install.ForeColor = Color.White;
-        _install.FlatStyle = FlatStyle.Flat;
-        _install.FlatAppearance.BorderSize = 0;
-        _install.Click += async (_, _) => await InstallSelectedSoftwareAsync();
-        Controls.Add(_install);
-
-        _close.Text = "Close";
-        _close.Location = new Point(180, 300);
-        _close.Size = new Size(100, 42);
-        _close.BackColor = Color.FromArgb(55, 62, 78);
-        _close.ForeColor = Color.White;
-        _close.FlatStyle = FlatStyle.Flat;
-        _close.FlatAppearance.BorderSize = 0;
-        _close.Click += (_, _) => Close();
-        Controls.Add(_close);
-        CancelButton = _close;
+        var close = new Button { Text = "Close", Location = new Point(535, y), Size = new Size(125, 38), BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        close.FlatAppearance.BorderSize = 0;
+        close.Click += (_, _) => Close();
+        Controls.Add(close);
+        CancelButton = close;
     }
 
-    private Button MakeCloseButton()
+    private Panel CreateCard(string title, string description, int top, int height)
     {
-        var button = new Button { Text = "Close", Size = new Size(100, 36), DialogResult = DialogResult.Cancel, BackColor = Color.FromArgb(55, 62, 78), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        var panel = new Panel { Location = new Point(28, top), Size = new Size(630, height), BackColor = Color.FromArgb(23, 28, 39) };
+        panel.Controls.Add(new Label { Text = title, Font = new Font("Segoe UI", 13, FontStyle.Bold), AutoSize = true, Location = new Point(16, 12) });
+        if (!string.IsNullOrWhiteSpace(description))
+            panel.Controls.Add(new Label { Text = description, ForeColor = Color.FromArgb(180, 190, 207), Location = new Point(18, 40), Size = new Size(405, height - 50) });
+        Controls.Add(panel);
+        return panel;
+    }
+
+    private Button CreateButton(string text, int x, int y)
+    {
+        var button = new Button
+        {
+            Text = text,
+            Location = new Point(x, y),
+            Size = new Size(165, 38),
+            BackColor = Color.FromArgb(105, 92, 255),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
         button.FlatAppearance.BorderSize = 0;
         return button;
     }
@@ -108,19 +138,36 @@ public sealed class SoftwareManagerForm : Form
             (string.IsNullOrWhiteSpace(_profile.LoaderVersion) ? "" : " (" + _profile.LoaderVersion + ")");
     }
 
+    private void SetStatus(string message)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+        if (InvokeRequired)
+        {
+            try
+            {
+                BeginInvoke(new Action(() => { if (!IsDisposed) _status.Text = message; }));
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            return;
+        }
+        _status.Text = message;
+    }
+
     private async Task InstallSelectedSoftwareAsync()
     {
         if (_softwareBox.SelectedItem is not string software)
             return;
 
         var confirm = MessageBox.Show(this,
-            "Install " + software + " for Minecraft " + _profile.MinecraftVersion + "? Back up your server before switching software.",
+            "Install " + software + " for Minecraft " + _profile.MinecraftVersion + "? This replaces the current server executable. Back up your server first. World and configuration files are not intentionally removed.",
             "Confirm software change", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (confirm != DialogResult.Yes)
             return;
 
-        _install.Enabled = false;
-        _close.Enabled = false;
+        _softwareInstall.Enabled = false;
         _softwareBox.Enabled = false;
         try
         {
@@ -128,21 +175,9 @@ public sealed class SoftwareManagerForm : Form
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
                 throw new DirectoryNotFoundException("The server profile folder could not be found.");
 
-            void Report(string message)
-            {
-                if (IsDisposed || !IsHandleCreated)
-                    return;
-                try
-                {
-                    BeginInvoke(new Action(() => { if (!IsDisposed) _status.Text = message; }));
-                }
-                catch (InvalidOperationException)
-                {
-                }
-            }
-
-            Report("Preparing Java runtime...");
-            var javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(_profile.JavaMajorVersion, Report);
+            var requiredMajor = JavaRuntimeManager.GetRequiredMajor(_profile.MinecraftVersion);
+            SetStatus("Preparing Java runtime...");
+            var javaExecutable = await JavaRuntimeManager.EnsureRuntimeAsync(requiredMajor, SetStatus);
 
             string executableRelative;
             string loaderVersion = "";
@@ -153,15 +188,15 @@ public sealed class SoftwareManagerForm : Form
                 software.Equals("Purpur", StringComparison.OrdinalIgnoreCase))
             {
                 var jarPath = Path.Combine(directory, "server.jar");
-                await MinecraftServerDownloader.DownloadAsync(_profile.MinecraftVersion, software, jarPath, Report);
+                await MinecraftServerDownloader.DownloadAsync(_profile.MinecraftVersion, software, jarPath, SetStatus);
                 executableRelative = Path.GetFileName(jarPath);
                 if (software.Equals("Fabric", StringComparison.OrdinalIgnoreCase))
                     loaderVersion = "Fabric";
             }
             else
             {
-                Report("Installing " + software + ". This can take several minutes...");
-                var result = await JavaServerSoftwareInstaller.InstallAsync(software, _profile.MinecraftVersion, javaExecutable, directory, Report);
+                SetStatus("Installing " + software + ". This can take several minutes...");
+                var result = await JavaServerSoftwareInstaller.InstallAsync(software, _profile.MinecraftVersion, javaExecutable, directory, SetStatus);
                 if (result.ArgumentsFileRelativePath is not null)
                 {
                     executableRelative = result.ArgumentsFileRelativePath;
@@ -181,24 +216,75 @@ public sealed class SoftwareManagerForm : Form
             _profile.ServerSoftware = software;
             _profile.Executable = executableRelative.Replace('\\', '/');
             _profile.LoaderVersion = loaderVersion;
+            _profile.JavaMajorVersion = requiredMajor;
             _store.Save(_profile);
-            Report(software + " is now installed for this server.");
             UpdateCurrentLabel();
+            SetStatus(software + " is now installed for this server.");
             MessageBox.Show(this, software + " was installed. Start the server to use it.", "Software installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            _status.Text = "Installation failed.";
+            SetStatus("Installation failed.");
             MessageBox.Show(this, ex.Message, "Could not install server software", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
             if (!IsDisposed)
             {
-                _install.Enabled = true;
-                _close.Enabled = true;
+                _softwareInstall.Enabled = true;
                 _softwareBox.Enabled = true;
             }
+        }
+    }
+
+    private async Task InstallJavaAsync()
+    {
+        if (!int.TryParse(_javaVersion.SelectedItem?.ToString(), out var major))
+            return;
+        _javaInstall.Enabled = false;
+        try
+        {
+            await JavaRuntimeManager.EnsureRuntimeAsync(major, SetStatus);
+            SetStatus($"Java {major} installed and ready on this MISG storage.");
+            MessageBox.Show(this, $"Portable Java {major} is ready.", "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Java installation failed: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "Java installation failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _javaInstall.Enabled = true;
+        }
+    }
+
+    private async Task InstallCrossplayAsync()
+    {
+        var directory = _store.GetDirectory(_profile);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            MessageBox.Show(this, "The selected server folder could not be found on this storage.", "Server not found", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        _crossplayInstall.Enabled = false;
+        try
+        {
+            await CrossplayInstaller.InstallAsync(directory, _profile.ServerSoftware, _profile.MinecraftVersion, SetStatus);
+            _profile.BedrockCrossplayEnabled = true;
+            _store.Save(_profile);
+            SetStatus("Geyser and Floodgate are installed. Restart the server to load them.");
+            MessageBox.Show(this, "Geyser and Floodgate were installed. Restart the server to load cross-play. Make sure UDP port 19132 is reachable through your network or tunnel.", "Installation complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Cross-play installation failed: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "Cross-play installation failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _crossplayInstall.Enabled = true;
         }
     }
 }
