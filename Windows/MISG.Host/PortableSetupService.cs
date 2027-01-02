@@ -10,7 +10,7 @@ public static class PortableSetupService
             throw new ArgumentException("Choose a destination folder.", nameof(destination));
 
         var source = Path.GetFullPath(AppContext.BaseDirectory);
-        var target = File.Exists(Path.Combine(destination, "MISG-PORTABLE.ID")) || File.Exists(Path.Combine(destination, "MISG.Host.exe")) || File.Exists(Path.Combine(destination, "MISG.WebHost.exe")) ? destination : Path.GetFullPath(Path.Combine(destination, "MISG"));
+        var target = File.Exists(Path.Combine(destination, "MISG-PORTABLE.ID")) || File.Exists(Path.Combine(destination, "MISG.Host.exe")) || File.Exists(Path.Combine(destination, "MISG.WebHost.exe")) ? Path.GetFullPath(destination) : Path.GetFullPath(Path.Combine(destination, "MISG"));
         if (target.StartsWith(source, StringComparison.OrdinalIgnoreCase) ||
             source.StartsWith(target, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Choose a different destination folder. The source and destination cannot overlap.");
@@ -53,7 +53,7 @@ public static class PortableSetupService
     {
         source = Path.GetFullPath(source);
         destination = Path.GetFullPath(destination);
-        var target = Path.GetFullPath(Path.Combine(destination, "MISG"));
+        var target = File.Exists(Path.Combine(destination, "MISG-PORTABLE.ID")) || File.Exists(Path.Combine(destination, "MISG.Host.exe")) || File.Exists(Path.Combine(destination, "MISG.WebHost.exe")) ? Path.GetFullPath(destination) : Path.GetFullPath(Path.Combine(destination, "MISG"));
         if (string.Equals(source, target, StringComparison.OrdinalIgnoreCase) ||
             target.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
             source.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
