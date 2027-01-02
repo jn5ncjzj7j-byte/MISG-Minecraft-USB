@@ -332,7 +332,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
 <title>MISG · Minecraft Server</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;background:#0d1119;color:#eef2fb;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% -20%,#25254b 0,transparent 38%),#0d1119}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% -20%,#25254b 0,transparent 38%),#0d1119}
 button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:disabled{opacity:.45;cursor:not-allowed}
 .app{display:grid;grid-template-columns:246px minmax(0,1fr);min-height:100vh}.sidebar{position:sticky;top:0;height:100vh;padding:25px 16px;background:#111722;border-right:1px solid #242d3d;display:flex;flex-direction:column}
 .brand{display:flex;align-items:center;gap:12px;padding:3px 10px 30px}.brand-image{width:42px;height:42px;object-fit:contain;border-radius:9px}.login-brand .brand-image{width:52px;height:52px}.brand-mark{display:none;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#7768ff,#3c9ee9);display:grid;place-items:center;font-weight:900;font-size:19px}.brand strong{display:block;font-size:15px;letter-spacing:.4px}.brand small{color:#8995aa;font-size:11px}
