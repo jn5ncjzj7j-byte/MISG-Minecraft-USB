@@ -1,0 +1,6 @@
+pub fn main() -> u8 needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Stdio } {
+        std.sys.Stdio.write_out("MISG Blood experiment is running.\n")?
+    }
+    0
+}
