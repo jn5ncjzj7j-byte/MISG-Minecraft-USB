@@ -33,9 +33,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
         _lastPinHashPath = Path.Combine(config, "web-dashboard.last-pin.sha256");
         var previousPinHash = File.Exists(_lastPinHashPath) ? File.ReadAllText(_lastPinHashPath).Trim() : "";
         _pin = CreateSessionPin(previousPinHash);
-        var lastPortPath = Path.Combine(config, "web-dashboard.last-port");
-        var lastPort = File.Exists(lastPortPath) && int.TryParse(File.ReadAllText(lastPortPath).Trim(), out var parsed) ? parsed : 0;
-        _requestedPort = FindAvailablePort(lastPort);
+        _requestedPort = 80;
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.ConfigureKestrel(options => options.ListenAnyIP(_requestedPort));
         _app = builder.Build();
@@ -49,7 +47,6 @@ internal sealed class WebDashboardServer : IAsyncDisposable
         await _app.StartAsync();
         Port = _requestedPort;
         var config = Path.Combine(PortablePaths.Root, "data", "config");
-        File.WriteAllText(Path.Combine(config, "web-dashboard.last-port"), Port.ToString());
         File.WriteAllText(_lastPinHashPath, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_pin))));
     }
 
@@ -63,19 +60,6 @@ internal sealed class WebDashboardServer : IAsyncDisposable
                 return pin;
         }
         throw new InvalidOperationException("A new Web Dashboard PIN could not be generated.");
-    }
-
-    private static int FindAvailablePort(int previousPort)
-    {
-        for (var attempt = 0; attempt < 32; attempt++)
-        {
-            using var listener = new TcpListener(IPAddress.Any, 0);
-            listener.Start();
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            if (port != previousPort)
-                return port;
-        }
-        throw new InvalidOperationException("A new Web Dashboard port could not be selected.");
     }
 
     private void MapRoutes()
@@ -124,15 +108,14 @@ internal sealed class WebDashboardServer : IAsyncDisposable
                 return;
             }
             _loginAttempts.TryRemove(key, out _);
-            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            _sessions[token] = now.AddHours(12);
+                var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            _sessions[token] = DateTime.MaxValue;
             context.Response.Cookies.Append(SessionCookie, token, new CookieOptions
             {
                 HttpOnly = true,
                 SameSite = SameSiteMode.Strict,
                 Secure = context.Request.IsHttps,
-                Path = "/",
-                Expires = DateTimeOffset.UtcNow.AddHours(12)
+                Path = "/"
             });
             await context.Response.WriteAsJsonAsync(new { success = true });
         });
@@ -140,6 +123,40 @@ internal sealed class WebDashboardServer : IAsyncDisposable
         {
             if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
             await context.Response.WriteAsJsonAsync(_host.GetWebServerState());
+        });
+        _app.MapGet("/assets/logo.png", () =>
+        {
+            var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png");
+            return File.Exists(logoPath) ? Results.File(logoPath, "image/png") : Results.NotFound();
+        });
+        _app.MapGet("/api/servers/{id}/console", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                var id = context.Request.RouteValues["id"]?.ToString() ?? "";
+                await context.Response.WriteAsJsonAsync(new { lines = _host.GetConsoleLines(id) });
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
+        });
+        _app.MapPost("/api/servers/{id}/backup", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                var id = context.Request.RouteValues["id"]?.ToString() ?? "";
+                var backup = await _host.CreateBackupAsync(id);
+                await context.Response.WriteAsJsonAsync(new { success = true, backup });
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
         });
         _app.MapPost("/api/servers/{id}/start", async context =>
         {
@@ -167,6 +184,54 @@ internal sealed class WebDashboardServer : IAsyncDisposable
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
+        });
+        _app.MapGet("/api/network", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            var hostName = Dns.GetHostName();
+            var addresses = Dns.GetHostAddresses(hostName)
+                .Where(address => address.AddressFamily == AddressFamily.InterNetwork && IsPrivateIpv4(address))
+                .Select(address => address.ToString())
+                .Distinct()
+                .ToArray();
+            await context.Response.WriteAsJsonAsync(new { hostName, port = Port, addresses });
+        });
+        _app.MapGet("/api/update", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                using var client = new HttpClient();
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("MISG-WebHost/1.0");
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+                using var response = await client.GetAsync("https://api.github.com/repos/jn5ncjzj7j-byte/MISG-Minecraft-Server/releases?per_page=10");
+                response.EnsureSuccessStatusCode();
+                using var releases = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var release = releases.RootElement.EnumerateArray().FirstOrDefault(item =>
+                    !item.GetProperty("draft").GetBoolean() &&
+                    item.GetProperty("assets").EnumerateArray().Any(asset => asset.GetProperty("name").GetString() == "MISG.Setup.exe"));
+                if (release.ValueKind == JsonValueKind.Undefined)
+                {
+                    await context.Response.WriteAsJsonAsync(new { available = false, message = "No published Windows setup release was found." });
+                    return;
+                }
+                var url = release.GetProperty("html_url").GetString() ?? "";
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Host != "github.com" || uri.Scheme != Uri.UriSchemeHttps)
+                    throw new InvalidDataException("GitHub returned an invalid release URL.");
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    available = true,
+                    version = release.GetProperty("tag_name").GetString(),
+                    name = release.GetProperty("name").GetString(),
+                    prerelease = release.GetProperty("prerelease").GetBoolean(),
+                    url
+                });
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                await context.Response.WriteAsJsonAsync(new { error = "Could not check GitHub releases: " + ex.Message });
             }
         });
         _app.MapPost("/api/shutdown", async context =>
@@ -212,10 +277,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
     {
         if (!context.Request.Cookies.TryGetValue(SessionCookie, out var token) || !_sessions.TryGetValue(token, out var expiry))
             return false;
-        if (expiry > DateTime.UtcNow)
-            return true;
-        _sessions.TryRemove(token, out _);
-        return false;
+        return expiry == DateTime.MaxValue;
     }
 
     private static bool IsPrivateIpv4(IPAddress address)
@@ -258,27 +320,27 @@ internal sealed class WebDashboardServer : IAsyncDisposable
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% -20%,#25254b 0,transparent 38%),#0d1119}
 button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:disabled{opacity:.45;cursor:not-allowed}
 .app{display:grid;grid-template-columns:246px minmax(0,1fr);min-height:100vh}.sidebar{position:sticky;top:0;height:100vh;padding:25px 16px;background:#111722;border-right:1px solid #242d3d;display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:12px;padding:3px 10px 30px}.brand-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#7768ff,#3c9ee9);display:grid;place-items:center;font-weight:900;font-size:19px}.brand strong{display:block;font-size:15px;letter-spacing:.4px}.brand small{color:#8995aa;font-size:11px}
+.brand{display:flex;align-items:center;gap:12px;padding:3px 10px 30px}.brand-image{width:42px;height:42px;object-fit:contain;border-radius:9px}.login-brand .brand-image{width:52px;height:52px}.brand-mark{display:none;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#7768ff,#3c9ee9);display:grid;place-items:center;font-weight:900;font-size:19px}.brand strong{display:block;font-size:15px;letter-spacing:.4px}.brand small{color:#8995aa;font-size:11px}
 .nav-label{padding:12px 12px 8px;color:#69768c;font-size:10px;font-weight:800;letter-spacing:1.5px}.nav{display:grid;gap:5px}.nav button{background:transparent;text-align:left;padding:12px;border-radius:10px;color:#9eabc0;display:flex;align-items:center;gap:12px;font-size:13px}.nav button:hover,.nav button.active{background:#222a3a;color:#fff}.nav button.active{box-shadow:inset 3px 0 #887bff}.nav-icon{width:20px;text-align:center;font-size:16px}.side-bottom{margin-top:auto;border:1px solid #2a3547;background:#171f2d;padding:13px;border-radius:12px}.side-bottom b{font-size:12px}.side-bottom p{font-size:11px;color:#91a0b6;line-height:1.5;margin:7px 0 0}
 .main{min-width:0;padding:28px clamp(18px,4vw,54px) 50px;max-width:1500px;width:100%;margin:0 auto}.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:34px}.eyebrow{color:#8b98ad;font-size:11px;text-transform:uppercase;letter-spacing:1.6px;font-weight:700}.topbar h1{font-size:25px;margin:6px 0 0;letter-spacing:-.5px}.top-actions{display:flex;align-items:center;gap:10px}.host-pill{display:flex;align-items:center;gap:8px;border:1px solid #293748;background:#151e2b;padding:9px 12px;border-radius:30px;color:#b5c3d7;font-size:11px}.dot{width:7px;height:7px;border-radius:50%;background:#56d69b;box-shadow:0 0 12px #56d69b}
 .btn{padding:10px 14px;border-radius:9px;background:#252f40;color:#eaf0fc;font-size:12px;font-weight:650}.btn:hover{filter:brightness(1.15)}.btn-primary{background:#7163ef}.btn-success{background:#187b58}.btn-danger{background:#8d3948}.btn-quiet{background:#1a2230;border:1px solid #2a3547}.btn-small{padding:8px 11px;font-size:11px}
 .page{display:none}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:20px}.page-head h2{font-size:20px;margin:5px 0}.sub{font-size:12px;color:#8d9ab0;line-height:1.6}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}.stat,.panel,.server-card{background:linear-gradient(145deg,#192231,#151c28);border:1px solid #283447;border-radius:15px}.stat{padding:17px 18px}.stat-label{color:#8d9bb0;font-size:11px}.stat-value{font-size:27px;font-weight:750;margin-top:9px;letter-spacing:-1px}.stat-note{font-size:10px;color:#78869b;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}.stat,.panel,.server-card,.usage-card{background:linear-gradient(145deg,#192231,#151c28);border:1px solid #283447;border-radius:15px}.stat{padding:17px 18px}.stat-label{color:#8d9bb0;font-size:11px}.stat-value{font-size:27px;font-weight:750;margin-top:9px;letter-spacing:-1px}.stat-note{font-size:10px;color:#78869b;margin-top:4px}.usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.usage-card{padding:15px;min-width:0;background:linear-gradient(145deg,#1b2637,#141c29)}.usage-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:15px}.usage-name{font-size:12px;font-weight:750;overflow-wrap:anywhere}.usage-edition{font-size:10px;color:#8795aa;margin-top:4px}.usage-state{font-size:9px;font-weight:800;letter-spacing:.5px;padding:5px 8px;border-radius:20px;background:#303644;color:#aab5c7}.usage-state.on{background:#123c32;color:#6ce2b0}.usage-metric{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center;margin-top:11px}.usage-metric span{font-size:10px;color:#9aa8bc}.usage-value{font-size:11px;font-weight:750;color:#eef2fb}.usage-track{grid-column:1/-1;height:6px;border-radius:20px;background:#0d1420;overflow:hidden}.usage-fill{height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,#6b7cff,#54c7e8);transition:width .35s ease}.usage-fill.cpu{background:linear-gradient(90deg,#8a78ff,#5dc8ee)}.usage-fill.gpu{background:linear-gradient(90deg,#d18aff,#7d8cff)}.usage-empty{padding:22px;border:1px dashed #354258;border-radius:12px;color:#8997ad;font-size:12px;text-align:center}.sidebar-usage{margin:19px 2px 0;padding:12px;border:1px solid #2a3547;border-radius:12px;background:linear-gradient(145deg,#1b2637,#141c29)}.sidebar-usage-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sidebar-usage-head b{font-size:10px;letter-spacing:1px}.sidebar-usage-head span{font-size:9px;color:#8190a7}.sidebar-usage-list{display:grid;gap:9px}.sidebar-usage-item{min-width:0}.sidebar-usage-item div{display:flex;justify-content:space-between;gap:6px;font-size:9px;color:#aebbd0}.sidebar-usage-item strong{font-size:9px;color:#eef2fb}.sidebar-usage-track{height:4px;background:#0c1420;border-radius:10px;overflow:hidden;margin-top:5px}.sidebar-usage-track i{display:block;height:100%;background:linear-gradient(90deg,#8174ff,#5ac8e8);border-radius:10px}.sidebar-usage-empty{font-size:10px;color:#7f8da3;line-height:1.5}
 .panel{padding:19px;margin-bottom:16px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.panel-head h3{font-size:14px;margin:0}.server-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.server-card{padding:18px;min-width:0}.server-top{display:flex;justify-content:space-between;gap:12px;align-items:start}.server-name{font-size:15px;font-weight:700;overflow-wrap:anywhere}.server-meta{font-size:11px;color:#8e9cb1;margin-top:7px}.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:20px;font-size:10px;font-weight:700;white-space:nowrap}.badge.on{background:#123c32;color:#6ce2b0}.badge.off{background:#303644;color:#aab5c7}.server-metrics{border-top:1px solid #293547;margin-top:17px;padding-top:13px;color:#9aa8bc;font-size:11px;min-height:35px}.card-actions{display:flex;gap:8px;margin-top:13px;flex-wrap:wrap}
 .search{width:min(280px,100%);background:#121a26;border:1px solid #303c50;color:#eef2fb;padding:10px 12px;border-radius:9px;outline:none}.search:focus,input:focus{border-color:#8175f5}
 .empty{padding:32px;text-align:center;color:#9ba8bb;border:1px dashed #354258;border-radius:13px;font-size:12px}.empty strong{display:block;color:#e5eaf4;font-size:14px;margin-bottom:7px}
-.console-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}.console-list{display:grid;gap:7px}.console-choice{padding:12px;text-align:left;background:#121a26;border:1px solid #293548;border-radius:9px}.console-choice.selected{border-color:#8175f5;background:#25243f}.console-choice b{display:block;font-size:12px}.console-choice small{color:#8997ad;font-size:10px}.console-box{min-height:220px;display:flex;flex-direction:column;justify-content:space-between}.console-placeholder{color:#8592a8;font-size:12px;line-height:1.7}.command-row{display:flex;gap:8px;margin-top:20px}.command-row input{flex:1;min-width:0;background:#0f1621;border:1px solid #303c50;border-radius:9px;padding:12px;color:#fff;outline:none}
+.console-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}.console-list{display:grid;gap:7px}.console-choice{padding:12px;text-align:left;background:#121a26;border:1px solid #293548;border-radius:9px}.console-choice.selected{border-color:#8175f5;background:#25243f}.console-choice b{display:block;font-size:12px}.console-choice small{color:#8997ad;font-size:10px}.console-box{min-height:220px;display:flex;flex-direction:column;justify-content:space-between}.console-output{height:290px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0b111a;border:1px solid #273449;border-radius:9px;padding:12px;color:#c8d4e6;font:11px/1.55 Consolas,monospace}.console-placeholder{color:#8592a8;font-size:12px;line-height:1.7}.command-row{display:flex;gap:8px;margin-top:20px}.command-row input{flex:1;min-width:0;background:#0f1621;border:1px solid #303c50;border-radius:9px;padding:12px;color:#fff;outline:none}
 .setting-row{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:14px 0;border-bottom:1px solid #283447}.setting-row:last-child{border:0}.setting-row b{font-size:12px}.setting-row p{font-size:11px;color:#8d9bb0;margin:5px 0 0}
 .login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}.login-card{width:min(410px,100%);padding:30px;background:#171f2d;border:1px solid #2b3850;border-radius:18px;box-shadow:0 25px 80px #0008}.login-brand{display:flex;align-items:center;gap:11px;margin-bottom:26px}.login-card h1{font-size:22px;margin:0 0 8px}.login-card p{font-size:12px;color:#94a2b8;line-height:1.6}.login-card input{width:100%;padding:14px;border-radius:9px;border:1px solid #354258;background:#0e1520;color:#fff;letter-spacing:5px;font-size:20px;text-align:center;outline:none;margin:12px 0}.login-card .btn{width:100%;padding:13px}.error{color:#ff8795!important;min-height:18px}.notice{position:fixed;right:22px;bottom:22px;padding:12px 16px;border:1px solid #39465d;border-radius:10px;background:#202b3c;box-shadow:0 10px 40px #0008;font-size:12px;z-index:5}
 .mobile-menu{display:none}
-@media(max-width:850px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:20px 9px}.brand{justify-content:center;padding:0 0 25px}.brand-copy,.nav-label,.nav-text,.side-bottom{display:none}.nav button{justify-content:center;padding:13px}.nav-icon{font-size:18px}.main{padding:22px 18px 40px}.server-grid{grid-template-columns:1fr}}
+@media(max-width:850px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:20px 9px}.brand{justify-content:center;padding:0 0 25px}.brand-copy,.nav-label,.nav-text,.side-bottom,.sidebar-usage{display:none}.nav button{justify-content:center;padding:13px}.nav-icon{font-size:18px}.main{padding:22px 18px 40px}.server-grid{grid-template-columns:1fr}.usage-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.app{display:block}.sidebar{position:fixed;z-index:4;top:auto;bottom:0;width:100%;height:65px;padding:6px 8px;border-right:0;border-top:1px solid #283447}.brand,.nav-label,.side-bottom{display:none}.nav{display:flex;justify-content:space-around}.nav button{display:grid;justify-items:center;gap:2px;padding:6px 10px;font-size:9px}.nav-icon{font-size:16px}.nav-text{display:block}.main{padding:20px 14px 88px}.topbar{margin-bottom:25px}.topbar h1{font-size:21px}.host-pill{display:none}.stats{gap:8px}.stat{padding:12px}.stat-value{font-size:22px}.stat-label{font-size:9px}.page-head{align-items:start;flex-direction:column}.console-layout{grid-template-columns:1fr}.console-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <section id="loginView" class="login-wrap">
 <div class="login-card">
-<div class="login-brand"><div class="brand-mark">M</div><div><strong>MISG SERVER</strong><div class="eyebrow">WEB CONTROL PANEL</div></div></div>
+<div class="login-brand"><img class="brand-image" src="/assets/logo.png" alt="MISG"><div><strong>MISG SERVER</strong><div class="eyebrow">WEB CONTROL PANEL</div></div></div>
 <h1>Welcome back</h1><p>Enter the 6-digit access PIN shown in the MISG Web Host window to manage your Minecraft servers.</p>
 <input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
 <button class="btn btn-primary" id="connect">Connect to server panel</button><p id="loginError" class="error"></p>
@@ -286,7 +348,7 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 </section>
 <div id="appView" class="app" hidden>
 <aside class="sidebar">
-<div class="brand"><div class="brand-mark">M</div><div class="brand-copy"><strong>MISG SERVER</strong><small>CONTROL PANEL</small></div></div>
+<div class="brand"><img class="brand-image" src="/assets/logo.png" alt="MISG"><div class="brand-copy"><strong>MISG SERVER</strong><small>CONTROL PANEL</small></div></div>
 <div class="nav-label">WORKSPACE</div>
 <nav class="nav">
 <button class="active" data-page="overview"><span class="nav-icon">▦</span><span class="nav-text">Overview</span></button>
@@ -294,13 +356,15 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 <button data-page="console"><span class="nav-icon">⌘</span><span class="nav-text">Console</span></button>
 <button data-page="settings"><span class="nav-icon">⚙</span><span class="nav-text">Settings</span></button>
 </nav>
-<div class="side-bottom"><b>MISG Web Only</b><p>Your server files stay on the connected USB drive. Keep this device on your trusted local network.</p></div>
+<div class="sidebar-usage"><div class="sidebar-usage-head"><b>LIVE USAGE</b><span id="sidebarUsageCount">0 servers</span></div><div class="sidebar-usage-list" id="sidebarUsage"><div class="sidebar-usage-empty">Waiting for server metrics…</div></div></div>
+ <div class="side-bottom"><b>MISG Web Only</b><p>Your server files stay on the connected USB drive. Keep this device on your trusted local network.</p></div>
 </aside>
 <main class="main">
 <header class="topbar"><div><div class="eyebrow">MINECRAFT SERVER MANAGEMENT</div><h1 id="pageTitle">Overview</h1></div><div class="top-actions"><div class="host-pill"><span class="dot"></span> Web Host Online</div><button class="btn btn-quiet" id="refresh">↻ Refresh</button></div></header>
 <section class="page active" id="page-overview">
 <div class="page-head"><div><div class="eyebrow">YOUR WORKSPACE</div><h2>Server overview</h2><div class="sub">A quick look at the Minecraft servers stored on this USB drive.</div></div><button class="btn btn-primary" data-go="servers">View all servers →</button></div>
-<div class="stats"><div class="stat"><div class="stat-label">TOTAL SERVERS</div><div class="stat-value" id="totalCount">—</div><div class="stat-note">Saved server profiles</div></div><div class="stat"><div class="stat-label">RUNNING</div><div class="stat-value" id="runningCount">—</div><div class="stat-note">Currently active</div></div><div class="stat"><div class="stat-label">OFFLINE</div><div class="stat-value" id="offlineCount">—</div><div class="stat-note">Ready to start</div></div></div>
+<div class="panel usage-panel"><div class="panel-head"><div><h3>Resource usage</h3><div class="sub">Live resource usage, separated by server instance</div></div><span class="badge on" id="usageLive">LIVE MONITOR</span></div><div class="usage-grid" id="usageGrid"><div class="usage-empty">Waiting for server usage data…</div></div></div>
+ <div class="stats"><div class="stat"><div class="stat-label">TOTAL SERVERS</div><div class="stat-value" id="totalCount">—</div><div class="stat-note">Saved server profiles</div></div><div class="stat"><div class="stat-label">RUNNING</div><div class="stat-value" id="runningCount">—</div><div class="stat-note">Currently active</div></div><div class="stat"><div class="stat-label">OFFLINE</div><div class="stat-value" id="offlineCount">—</div><div class="stat-note">Ready to start</div></div></div>
 <div class="panel"><div class="panel-head"><h3>Server activity</h3><span class="sub" id="lastUpdated">Waiting for data</span></div><div id="overviewServers" class="server-grid"></div></div>
 </section>
 <section class="page" id="page-servers">
@@ -309,32 +373,40 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 </section>
 <section class="page" id="page-console">
 <div class="page-head"><div><div class="eyebrow">LIVE SERVER CONTROL</div><h2>Server console</h2><div class="sub">Choose a running server and send a command.</div></div></div>
-<div class="console-layout"><div class="panel"><div class="panel-head"><h3>Select server</h3></div><div id="consoleServers" class="console-list"></div></div><div class="panel console-box"><div><div class="panel-head"><h3 id="consoleTitle">Console command</h3><span class="badge off" id="consoleStatus">NOT SELECTED</span></div><p class="console-placeholder" id="consoleHint">Select a running server from the list to send commands. Server output streaming is not available in this web dashboard yet.</p></div><form class="command-row" id="commandForm"><input id="commandInput" maxlength="512" placeholder="Enter a server command..." autocomplete="off" disabled><button class="btn btn-primary" id="sendCommand" disabled>Send ↗</button></form></div></div>
+<div class="console-layout"><div class="panel"><div class="panel-head"><h3>Select server</h3></div><div id="consoleServers" class="console-list"></div></div><div class="panel console-box"><div><div class="panel-head"><h3 id="consoleTitle">Server console output</h3><span class="badge off" id="consoleStatus">NOT SELECTED</span></div><div class="console-output" id="consoleOutput" aria-live="polite">Server output from the selected Minecraft process will appear here.</div><p class="console-placeholder" id="consoleHint">Choose a server to view output and send commands.</p></div><form class="command-row" id="commandForm"><input id="commandInput" maxlength="512" placeholder="Enter a server command..." autocomplete="off" disabled><button class="btn btn-primary" id="sendCommand" disabled>Send ↗</button></form></div></div>
 </section>
 <section class="page" id="page-settings">
 <div class="page-head"><div><div class="eyebrow">CONTROL PANEL</div><h2>Settings</h2><div class="sub">Web dashboard session and host controls.</div></div></div>
-<div class="panel"><div class="panel-head"><h3>Web Host</h3><span class="badge on">ONLINE</span></div><div class="setting-row"><div><b>Connection security</b><p>PIN login with a local-network access restriction.</p></div><span class="badge on">Protected</span></div><div class="setting-row"><div><b>Session</b><p>Access expires after 12 hours or when the Web Host closes.</p></div><span class="sub">Active</span></div><div class="setting-row"><div><b>Stop Web Host</b><p>Stops the dashboard and closes the Web Host application on the USB host PC.</p></div><button class="btn btn-danger" id="shutdown">Stop host</button></div></div>
+<div class="panel"><div class="panel-head"><h3>Web Host</h3><span class="badge on">ONLINE</span></div><div class="setting-row"><div><b>Connection security</b><p>PIN login with a local-network access restriction.</p></div><span class="badge on">Protected</span></div><div class="setting-row"><div><b>Session</b><p>Login stays active until the Web Host application closes.</p></div><span class="sub">Active</span></div><div class="setting-row"><div><b>Software updates</b><p id="updateStatus">Check GitHub for the latest Windows release.</p><a id="releaseLink" class="btn btn-quiet" href="https://github.com/jn5ncjzj7j-byte/MISG-Minecraft-Server/releases" target="_blank" rel="noopener" hidden>Open release</a></div><button class="btn btn-primary" id="checkUpdates">Check updates</button></div><div class="setting-row"><div><b>Stop Web Host</b><p>Stops the dashboard and closes the Web Host application on the USB host PC.</p></div><button class="btn btn-danger" id="shutdown">Stop host</button></div></div>
+<div class="panel"><div class="panel-head"><h3>Local network address</h3><span class="badge on">LAN ONLY</span></div><p class="sub">Open one of these addresses from another device connected to the same Wi-Fi or local network.</p><div class="setting-row"><div><b>Computer name</b><p id="networkHost">Loading local host name…</p></div><button class="btn btn-quiet" id="copyHost" type="button">Copy</button></div><div id="networkAddresses"><p class="sub">Loading local IP addresses…</p></div><div class="sub" style="margin-top:12px">The local computer name may depend on Windows name resolution. The IP address is the fallback. These addresses are not public internet domains.</div></div>
 <div class="panel"><b style="font-size:12px">Network safety</b><p class="sub">This dashboard uses HTTP. Only use it on a trusted private LAN. Do not expose the Web Host port to the public internet.</p></div>
 </section>
 </main>
 </div>
 <div id="toast" class="notice" hidden></div>
 <script>
-const $=id=>document.getElementById(id);let servers=[];let selectedId=null;let toastTimer;
+const $=id=>document.getElementById(id);let servers=[];let selectedId=null;let toastTimer;let consolePoll=null;
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Request failed');return data}
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
-function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('pageTitle').textContent={overview:'Overview',servers:'Servers',console:'Console',settings:'Settings'}[name]||'Overview'}
+async function loadNetwork(){try{const data=await api('/api/network');const hostUrl='http://'+data.hostName;$('networkHost').textContent=hostUrl;$('copyHost').onclick=()=>{navigator.clipboard?.writeText(hostUrl).then(()=>notify('Local host address copied')).catch(()=>notify(hostUrl))};const container=$('networkAddresses');container.replaceChildren();if(!data.addresses.length){const note=document.createElement('p');note.className='sub';note.textContent='No private IPv4 address detected. Check that this PC is connected to your local network.';container.append(note)}for(const address of data.addresses){const url='http://'+address;const row=document.createElement('div');row.className='setting-row';const info=document.createElement('div');const title=document.createElement('b');title.textContent='Local IP address';const link=document.createElement('p');const anchor=document.createElement('a');anchor.href=url;anchor.target='_blank';anchor.rel='noopener';anchor.textContent=url;link.append(anchor);info.append(title,link);const button=document.createElement('button');button.className='btn btn-quiet';button.textContent='Copy';button.onclick=()=>navigator.clipboard?.writeText(url).then(()=>notify('Local IP copied')).catch(()=>notify(url));row.append(info,button);container.append(row)}}catch(error){$('networkHost').textContent='Could not load local addresses';$('networkAddresses').textContent=error.message}}
+function showPage(name){if(consolePoll){clearInterval(consolePoll);consolePoll=null}if(name==='console'&&selectedId){loadConsole();consolePoll=setInterval(loadConsole,1500)}if(name==='settings')loadNetwork();document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('pageTitle').textContent={overview:'Overview',servers:'Servers',console:'Console',settings:'Settings'}[name]||'Overview'}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.go)));
-function makeServerCard(server){const card=document.createElement('article');card.className='server-card';const top=document.createElement('div');top.className='server-top';const info=document.createElement('div');const name=document.createElement('div');name.className='server-name';name.textContent=server.name;const meta=document.createElement('div');meta.className='server-meta';meta.textContent=server.edition+' Edition · '+server.version;info.append(name,meta);const badge=document.createElement('span');badge.className='badge '+(server.running?'on':'off');badge.textContent=server.running?'● RUNNING':'● OFFLINE';top.append(info,badge);const metrics=document.createElement('div');metrics.className='server-metrics';metrics.textContent=server.metrics||'No runtime metrics available';const actions=document.createElement('div');actions.className='card-actions';const toggle=document.createElement('button');toggle.className='btn '+(server.running?'btn-danger':'btn-success');toggle.textContent=server.running?'Stop server':'Start server';toggle.addEventListener('click',()=>serverAction(server,server.running?'stop':'start'));const consoleButton=document.createElement('button');consoleButton.className='btn btn-quiet';consoleButton.textContent='Open console';consoleButton.addEventListener('click',()=>{selectedId=server.id;showPage('console');renderConsole()});actions.append(toggle,consoleButton);card.append(top,metrics,actions);return card}
-function render(){const running=servers.filter(s=>s.running).length;$('totalCount').textContent=servers.length;$('runningCount').textContent=running;$('offlineCount').textContent=servers.length-running;$('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();const overview=$('overviewServers');overview.replaceChildren();servers.slice(0,4).forEach(s=>overview.append(makeServerCard(s)));if(!servers.length)overview.append(emptyState('No server profiles found','Create a server using the MISG desktop app first.'));const all=$('allServers');all.replaceChildren();const query=$('serverSearch').value.trim().toLowerCase();const filtered=servers.filter(s=>(s.name+' '+s.edition+' '+s.version).toLowerCase().includes(query));filtered.forEach(s=>all.append(makeServerCard(s)));if(!filtered.length)all.append(emptyState('No matching servers','Try another search term or create a server in MISG.'));renderConsole()}
+function makeServerCard(server){const card=document.createElement('article');card.className='server-card';const top=document.createElement('div');top.className='server-top';const info=document.createElement('div');const name=document.createElement('div');name.className='server-name';name.textContent=server.name;const meta=document.createElement('div');meta.className='server-meta';meta.textContent=server.edition+' Edition · '+server.version;info.append(name,meta);const badge=document.createElement('span');badge.className='badge '+(server.running?'on':'off');badge.textContent=server.running?'● RUNNING':'● OFFLINE';top.append(info,badge);const metrics=document.createElement('div');metrics.className='server-metrics';metrics.textContent=server.metrics||'No runtime metrics available';const actions=document.createElement('div');actions.className='card-actions';const toggle=document.createElement('button');toggle.className='btn '+(server.running?'btn-danger':'btn-success');toggle.textContent=server.running?'Stop server':'Start server';toggle.addEventListener('click',()=>serverAction(server,server.running?'stop':'start'));const consoleButton=document.createElement('button');consoleButton.className='btn btn-quiet';consoleButton.textContent='Open console';consoleButton.addEventListener('click',()=>{selectedId=server.id;showPage('console');renderConsole();loadConsole();if(consolePoll)clearInterval(consolePoll);consolePoll=setInterval(loadConsole,1500)});const backupButton=document.createElement('button');backupButton.className='btn btn-quiet';backupButton.textContent='Backup world';backupButton.addEventListener('click',()=>createBackup(server));actions.append(toggle,consoleButton,backupButton);card.append(top,metrics,actions);return card}
+function metricValue(server,label){if(!server.running)return null;const match=(server.metrics||'').match(new RegExp(label+'\\s+([^·]+)'));return match?match[1].trim():null}
+function percentValue(value){if(!value)return null;const match=value.match(/([0-9]+(?:\.[0-9]+)?)%/);return match?Math.max(0,Math.min(100,Number(match[1]))):null}
+function renderUsage(){const grid=$('usageGrid');const sidebar=$('sidebarUsage');grid.replaceChildren();sidebar.replaceChildren();$('sidebarUsageCount').textContent=servers.filter(s=>s.running).length+' active';if(!servers.length){grid.append(emptyState('No server profiles','Add a server in the MISG desktop app to see resource usage.'));sidebar.innerHTML='<div class="sidebar-usage-empty">No servers available</div>';return}for(const server of servers){const cpu=metricValue(server,'CPU Usage');const ram=metricValue(server,'RAM Usage');const gpu=metricValue(server,'GPU Usage');const cpuPercent=percentValue(cpu);const card=document.createElement('article');card.className='usage-card';const head=document.createElement('div');head.className='usage-head';const identity=document.createElement('div');const name=document.createElement('div');name.className='usage-name';name.textContent=server.name;const edition=document.createElement('div');edition.className='usage-edition';edition.textContent=server.edition+' Edition · '+server.version;identity.append(name,edition);const state=document.createElement('span');state.className='usage-state'+(server.running?' on':'');state.textContent=server.running?'RUNNING':'OFFLINE';head.append(identity,state);card.append(head);const addMetric=(label,value,percent,kind)=>{const row=document.createElement('div');row.className='usage-metric';const title=document.createElement('span');title.textContent=label;const amount=document.createElement('strong');amount.className='usage-value';amount.textContent=value||'Unavailable';row.append(title,amount);if(percent!==null){const track=document.createElement('div');track.className='usage-track';const fill=document.createElement('div');fill.className='usage-fill '+kind;fill.style.width=percent+'%';track.append(fill);row.append(track)}card.append(row)};addMetric('CPU',cpu,cpuPercent,'cpu');addMetric('Memory',ram,null,'ram');if(gpu)addMetric('GPU',gpu,percentValue(gpu),'gpu');if(!server.running){const note=document.createElement('div');note.className='usage-edition';note.textContent='Start this server to collect live usage.';card.append(note)}grid.append(card);const mini=document.createElement('div');mini.className='sidebar-usage-item';const miniHead=document.createElement('div');const miniName=document.createElement('span');miniName.textContent=server.name;const miniValue=document.createElement('strong');miniValue.textContent=cpu||'Offline';miniHead.append(miniName,miniValue);mini.append(miniHead);if(cpuPercent!==null){const track=document.createElement('div');track.className='sidebar-usage-track';const fill=document.createElement('i');fill.style.width=cpuPercent+'%';track.append(fill);mini.append(track)}else{const detail=document.createElement('div');detail.className='sidebar-usage-empty';detail.textContent=ram||'No live metrics';mini.append(detail)}sidebar.append(mini)}}
+function render(){const running=servers.filter(s=>s.running).length;$('totalCount').textContent=servers.length;$('runningCount').textContent=running;$('offlineCount').textContent=servers.length-running;$('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();const overview=$('overviewServers');overview.replaceChildren();servers.slice(0,4).forEach(s=>overview.append(makeServerCard(s)));if(!servers.length)overview.append(emptyState('No server profiles found','Create a server using the MISG desktop app first.'));renderUsage();const all=$('allServers');all.replaceChildren();const query=$('serverSearch').value.trim().toLowerCase();const filtered=servers.filter(s=>(s.name+' '+s.edition+' '+s.version).toLowerCase().includes(query));filtered.forEach(s=>all.append(makeServerCard(s)));if(!filtered.length)all.append(emptyState('No matching servers','Try another search term or create a server in MISG.'));renderConsole()}
 function emptyState(title,message){const node=document.createElement('div');node.className='empty';node.style.gridColumn='1/-1';const strong=document.createElement('strong');strong.textContent=title;node.append(strong,document.createTextNode(message));return node}
-async function refresh(){try{servers=await api('/api/servers');render()}catch(error){notify(error.message);if(error.message.toLowerCase().includes('unauthorized'))logout()}}
+async function refresh(){try{servers=await api('/api/servers');if(selectedId&&!servers.some(s=>s.id===selectedId))selectedId=null;render()}catch(error){notify(error.message);if(error.message.toLowerCase().includes('unauthorized'))logout()}}
 async function serverAction(server,action){try{notify((action==='start'?'Starting ':'Stopping ')+server.name+'...');await api('/api/servers/'+encodeURIComponent(server.id)+'/'+action,{method:'POST'});await refresh();notify(server.name+' '+(action==='start'?'started':'stopped'))}catch(error){notify(error.message)}}
-function renderConsole(){const list=$('consoleServers');list.replaceChildren();servers.forEach(server=>{const button=document.createElement('button');button.className='console-choice'+(server.id===selectedId?' selected':'');const name=document.createElement('b');name.textContent=server.name;const state=document.createElement('small');state.textContent=server.running?'RUNNING':'OFFLINE';button.append(name,state);button.addEventListener('click',()=>{selectedId=server.id;renderConsole()});list.append(button)});const selected=servers.find(s=>s.id===selectedId);$('consoleTitle').textContent=selected?selected.name+' console':'Console command';$('consoleStatus').textContent=selected?(selected.running?'RUNNING':'OFFLINE'):'NOT SELECTED';$('consoleStatus').className='badge '+(selected&&selected.running?'on':'off');$('commandInput').disabled=!selected||!selected.running;$('sendCommand').disabled=!selected||!selected.running;$('consoleHint').textContent=selected?(selected.running?'Send a command to '+selected.name+'. Server output streaming is not available in this web dashboard yet.':'Start this server before sending commands.'):'Select a running server from the list to send commands. Server output streaming is not available in this web dashboard yet.'}
+async function loadConsole(){const server=servers.find(s=>s.id===selectedId);if(!server)return;try{const data=await api('/api/servers/'+encodeURIComponent(server.id)+'/console');const output=$('consoleOutput');const text=(data.lines||[]).join('\n');if(output.textContent!==text){output.textContent=text||'Waiting for server output...';output.scrollTop=output.scrollHeight}}catch(error){notify(error.message)}}
+async function createBackup(server){if(!confirm('Create a world backup for '+server.name+'?'))return;try{notify('Creating world backup...');const result=await api('/api/servers/'+encodeURIComponent(server.id)+'/backup',{method:'POST'});notify('Backup created: '+result.backup)}catch(error){notify(error.message)}}
+function renderConsole(){const list=$('consoleServers');list.replaceChildren();servers.forEach(server=>{const button=document.createElement('button');button.className='console-choice'+(server.id===selectedId?' selected':'');const name=document.createElement('b');name.textContent=server.name;const state=document.createElement('small');state.textContent=server.running?'RUNNING':'OFFLINE';button.append(name,state);button.addEventListener('click',()=>{selectedId=server.id;renderConsole();loadConsole();if(consolePoll)clearInterval(consolePoll);consolePoll=setInterval(loadConsole,1500)});list.append(button)});const selected=servers.find(s=>s.id===selectedId);$('consoleOutput').textContent='Loading console output...';$('consoleTitle').textContent=selected?selected.name+' · live server console':'Server console output';$('consoleStatus').textContent=selected?(selected.running?'RUNNING':'OFFLINE'):'NOT SELECTED';$('consoleStatus').className='badge '+(selected&&selected.running?'on':'off');$('commandInput').disabled=!selected||!selected.running;$('sendCommand').disabled=!selected||!selected.running;$('consoleHint').textContent=selected?(selected.running?'Live output and command input for '+selected.name+'.':'Start this server before sending commands.'):'Select a server from the list to view its console.'}
 async function login(){try{await api('/api/login',{method:'POST',body:JSON.stringify({pin:$('pin').value})});$('loginView').hidden=true;$('appView').hidden=false;await refresh()}catch(error){$('loginError').textContent=error.message}}
+async function checkUpdates(){const button=$('checkUpdates');button.disabled=true;$('updateStatus').textContent='Checking GitHub releases...';$('releaseLink').hidden=true;try{const result=await api('/api/update');if(!result.available){$('updateStatus').textContent=result.message;return}$('updateStatus').textContent='Latest published release: '+result.version+(result.prerelease?' (pre-release)':'')+'. Open the release page to download the installer.';$('releaseLink').href=result.url;$('releaseLink').hidden=false;notify('Release information loaded')}catch(error){$('updateStatus').textContent=error.message;notify(error.message)}finally{button.disabled=false}}
 function logout(){$('appView').hidden=true;$('loginView').hidden=false;$('pin').value=''}
 async function shutdown(){if(confirm('Stop the MISG Web Host on the USB host PC?')){try{await api('/api/shutdown',{method:'POST'});$('appView').hidden=true;$('loginView').hidden=false;$('loginError').textContent='Web Host stopped. You can close this page.'}catch(error){notify(error.message)}}}
-$('connect').addEventListener('click',login);$('pin').addEventListener('keydown',event=>{if(event.key==='Enter')login()});$('refresh').addEventListener('click',refresh);$('serverSearch').addEventListener('input',render);$('shutdown').addEventListener('click',shutdown);$('commandForm').addEventListener('submit',async event=>{event.preventDefault();const server=servers.find(s=>s.id===selectedId);const input=$('commandInput');if(!server||!input.value.trim())return;try{await api('/api/servers/'+encodeURIComponent(server.id)+'/command',{method:'POST',body:JSON.stringify({command:input.value.trim()})});notify('Command sent');input.value=''}catch(error){notify(error.message)}});setInterval(()=>{if(!$('appView').hidden)refresh()},10000);
+$('connect').addEventListener('click',login);$('pin').addEventListener('keydown',event=>{if(event.key==='Enter')login()});$('refresh').addEventListener('click',refresh);$('serverSearch').addEventListener('input',render);$('shutdown').addEventListener('click',shutdown);$('checkUpdates').addEventListener('click',checkUpdates);$('commandForm').addEventListener('submit',async event=>{event.preventDefault();const server=servers.find(s=>s.id===selectedId);const input=$('commandInput');if(!server||!input.value.trim())return;try{await api('/api/servers/'+encodeURIComponent(server.id)+'/command',{method:'POST',body:JSON.stringify({command:input.value.trim()})});notify('Command sent');input.value=''}catch(error){notify(error.message)}});setInterval(()=>{if(!$('appView').hidden)refresh()},10000);
 </script>
 </body>
 </html>

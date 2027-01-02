@@ -8,6 +8,7 @@ internal sealed class WebHostService
     private readonly ProfileStore _store;
     private readonly ConcurrentDictionary<string, ServerRunner> _runners = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _consoleHistory = new(StringComparer.Ordinal);
 
     public event Action? ShutdownRequested;
 
@@ -78,6 +79,27 @@ internal sealed class WebHostService
         }
     }
 
+    public IReadOnlyList<string> GetConsoleLines(string id)
+    {
+        var profile = FindProfile(id);
+        var queue = _consoleHistory.GetOrAdd(profile.Id, _ => new ConcurrentQueue<string>());
+        return queue.ToArray().TakeLast(500).ToList();
+    }
+
+    public async Task<string> CreateBackupAsync(string id)
+    {
+        var profile = FindProfile(id);
+        var runner = GetRunner(profile);
+        if (runner.IsRunning)
+            throw new InvalidOperationException("Stop the server before creating a world backup.");
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            throw new DirectoryNotFoundException("The server profile folder could not be found.");
+        var path = await Task.Run(() => BackupService.CreateBackup(profile, directory, PortablePaths.Root));
+        BackupService.ApplyRetention(profile, PortablePaths.Root, 10);
+        return Path.GetFileName(path);
+    }
+
     public Task SendWebServerCommandAsync(string id, string command)
     {
         var profile = FindProfile(id);
@@ -101,7 +123,13 @@ internal sealed class WebHostService
         return _runners.GetOrAdd(profile.Id, _ =>
         {
             var runner = new ServerRunner();
-            runner.Output += line => PlayerHistoryService.RecordOutput(profile, line, PortablePaths.Root);
+            runner.Output += line =>
+            {
+                var history = _consoleHistory.GetOrAdd(profile.Id, _ => new ConcurrentQueue<string>());
+                history.Enqueue(DateTime.Now.ToString("HH:mm:ss") + " " + line);
+                while (history.Count > 500 && history.TryDequeue(out _)) { }
+                PlayerHistoryService.RecordOutput(profile, line, PortablePaths.Root);
+            };
             return runner;
         });
     }

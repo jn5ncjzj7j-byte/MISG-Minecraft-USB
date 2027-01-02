@@ -68,7 +68,7 @@ internal sealed class WebHostForm : Form
                 _dashboard = new WebDashboardServer(_service);
                 await _dashboard.StartAsync();
                 var address = GetLocalAddress();
-                var url = $"http://{address}:{_dashboard.Port}";
+                var url = $"http://{address}";
                 _url.Text = url;
                 _port.Text = _dashboard.Port.ToString();
                 _pin.Text = _dashboard.GetPin();

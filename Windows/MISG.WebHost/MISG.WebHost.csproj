@@ -11,6 +11,10 @@
     <Version>0.4.10-dev4</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../MISG.Host/Assets/logo.png" Link="Assets/logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../MISG.Host/MISG.Host.csproj" />
   </ItemGroup>
