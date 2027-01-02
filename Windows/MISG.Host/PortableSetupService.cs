@@ -22,6 +22,9 @@ public static class PortableSetupService
             if (!File.Exists(webHost))
                 throw new FileNotFoundException("MISG Web Host executable was not found.", webHost);
             File.Copy(webHost, Path.Combine(target, "MISG.WebHost.exe"), true);
+            var assets = Path.Combine(source, "Assets");
+            if (Directory.Exists(assets))
+                CopyDirectory(assets, Path.Combine(target, "Assets"));
         }
         else
         {
@@ -67,6 +70,9 @@ public static class PortableSetupService
             if (!File.Exists(webHost))
                 throw new FileNotFoundException("MISG Web Host executable was not found.", webHost);
             File.Copy(webHost, Path.Combine(target, "MISG.WebHost.exe"), true);
+            var assets = Path.Combine(source, "Assets");
+            if (Directory.Exists(assets))
+                CopyDirectory(assets, Path.Combine(target, "Assets"));
         }
         else
         {
