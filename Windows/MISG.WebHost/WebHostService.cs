@@ -220,6 +220,8 @@ internal sealed class WebHostService
         if (string.IsNullOrWhiteSpace(projectId) || projectId.Length > 64 || projectId.Any(ch => !char.IsLetterOrDigit(ch) && ch != '_' && ch != '-'))
             throw new InvalidDataException("Invalid Modrinth project ID.");
         var profile = FindProfile(id);
+        if (GetRunner(profile).IsRunning)
+            throw new InvalidOperationException("Stop the server before installing mods or plugins.");
         var directory = _store.GetDirectory(profile);
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
             throw new DirectoryNotFoundException("The server profile folder could not be found.");
