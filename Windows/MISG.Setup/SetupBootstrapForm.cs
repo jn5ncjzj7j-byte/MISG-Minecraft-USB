@@ -68,6 +68,13 @@ internal sealed class SetupBootstrapForm : Form
         _webOnlyMode.Text = "Web Only — background host and browser dashboard";
         _webOnlyMode.AutoSize = true;
         _webOnlyMode.Location = new Point(30, 265);
+        _webOnlyMode.CheckedChanged += (_, _) =>
+        {
+            if (_webOnlyMode.Checked)
+                _status.Text = "For shared servers, choose the same USB destination folder used by your MISG Desktop App.";
+            else
+                _status.Text = "The installer downloads and verifies the required files automatically.";
+        };
         Controls.Add(_webOnlyMode);
 
         _status.Text = "The installer downloads and verifies the required files automatically.";
