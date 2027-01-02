@@ -434,7 +434,8 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 <nav class="nav">
 <button class="active" data-page="home"><span class="nav-icon">⌂</span><span class="nav-text">Home</span></button>
 <button data-page="servers"><span class="nav-icon">▣</span><span class="nav-text">Server</span></button>
-<button data-page="console"><span class="nav-icon">⌘</span><span class="nav-text">Console</span></button>\n<button data-page="downloads"><span class="nav-icon">⇩</span><span class="nav-text">Downloads</span></button>
+<button data-page="console"><span class="nav-icon">⌘</span><span class="nav-text">Console</span></button>
+<button data-page="downloads"><span class="nav-icon">⇩</span><span class="nav-text">Downloads</span></button>
 <button data-page="settings"><span class="nav-icon">⚙</span><span class="nav-text">Settings</span></button>
 </nav>
 <div class="sidebar-usage"><div class="sidebar-usage-head"><b>LIVE USAGE</b><span id="sidebarUsageCount">0 servers</span></div><div class="sidebar-usage-list" id="sidebarUsage"><div class="sidebar-usage-empty">Waiting for server metrics…</div></div></div>
