@@ -38,7 +38,7 @@ internal sealed class WebHostService
             var bedrockLocal = bedrockPort is int bp && localAddress is not null ? $"{localAddress}:{bp}" : null;
             var javaPlayit = javaPort is int jport ? NetworkStatusService.GetPlayitTunnelStatus(jport).Address : null;
             var bedrockPlayit = bedrockPort is int bport ? NetworkStatusService.GetPlayitTunnelStatus(bport).Address : null;
-            return new WebServerState(profile.Id, profile.Name, profile.Edition, profile.MinecraftVersion, running, metrics,
+            return new WebServerState(profile.Id, profile.Name, profile.Edition, profile.ServerSoftware, profile.MinecraftVersion, running, metrics,
                 javaLocal, javaPlayit, bedrockLocal, bedrockPlayit, bedrockEnabled);
         }).ToList();
     }
@@ -240,6 +240,6 @@ internal sealed class WebHostService
     }
 }
 
-internal sealed record WebServerState(string Id, string Name, string Edition, string Version, bool Running, string Metrics, string? JavaLocalAddress, string? JavaPlayitAddress, string? BedrockLocalAddress, string? BedrockPlayitAddress, bool BedrockEnabled);
+internal sealed record WebServerState(string Id, string Name, string Edition, string ServerSoftware, string Version, bool Running, string Metrics, string? JavaLocalAddress, string? JavaPlayitAddress, string? BedrockLocalAddress, string? BedrockPlayitAddress, bool BedrockEnabled);
 
 internal sealed record ModrinthProjectResult(string Id, string Title, string Description, long Downloads, string IconUrl);
