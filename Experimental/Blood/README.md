@@ -13,7 +13,7 @@ This is an experimental native Windows interface prototype built with Blood. It 
 
 The GitHub Actions workflow downloads and verifies the pinned Blood compiler, installs the native UI dependency, checks and tests the project, and builds `misg-blood-smoke.exe`.
 
-The CI runner compiles the application but does not launch its interactive window. Actual window behavior must be verified on a Windows desktop.
+The CI runner compiles the application but does not launch its interactive window. Each successful workflow run uploads `misg-blood-edition-windows-x64` as a 14-day Actions artifact so the executable can be downloaded for Windows desktop checks. Actual window behavior must be verified on a Windows desktop.
 
 ## Toolchain
 
