@@ -1,3 +1,5 @@
+namespace main
+
 pub fn main() -> u8 fails { std.sys.IoError } {
     provide { std.sys.Host } {
         std.sys.Stdio.write_out("MISG Blood experiment is running.\n")?
