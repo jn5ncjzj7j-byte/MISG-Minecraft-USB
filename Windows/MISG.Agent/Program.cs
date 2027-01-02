@@ -63,7 +63,7 @@ internal static class Program
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = host,
-                    Arguments = "--background",
+                    Arguments = "--web-only --background",
                     WorkingDirectory = installation,
                     UseShellExecute = true
                 });
