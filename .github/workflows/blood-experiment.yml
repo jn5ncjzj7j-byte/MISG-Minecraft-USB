@@ -1,0 +1,73 @@
+name: Blood Experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/blood-runtime
+    paths:
+      - "Experimental/Blood/**"
+      - ".github/workflows/blood-experiment.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  blood-windows-smoke-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout experiment
+        uses: actions/checkout@v4
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install LLVM
+        shell: pwsh
+        run: |
+          choco install llvm --yes --no-progress
+          $llvm = Join-Path $env:ProgramFiles "LLVM\bin"
+          if (Test-Path $llvm) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvm
+          }
+
+      - name: Download and verify Blood
+        shell: pwsh
+        run: |
+          $version = "0.0.30"
+          $archive = "blood-$version-windows-x86_64.zip"
+          $base = "https://github.com/anomalyco/blood/releases/download/v$version"
+          $archivePath = Join-Path $env:RUNNER_TEMP $archive
+          Invoke-WebRequest "$base/$archive" -OutFile $archivePath
+          $expected = "cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec"
+          $actual = (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "Blood archive SHA-256 mismatch"
+          }
+          $install = Join-Path $env:RUNNER_TEMP "blood"
+          Expand-Archive -Path $archivePath -DestinationPath $install -Force
+          $exe = Get-ChildItem -Path $install -Filter "blood.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) {
+            throw "blood.exe was not found in the verified archive"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $exe.DirectoryName
+          "BLOOD_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Check Blood toolchain
+        shell: pwsh
+        run: |
+          & $env:BLOOD_EXE --version
+          clang --version
+          lld-link --version
+
+      - name: Check, test and build smoke program
+        shell: pwsh
+        working-directory: Experimental/Blood
+        run: |
+          & $env:BLOOD_EXE check hello.blood
+          & $env:BLOOD_EXE test hello.blood
+          & $env:BLOOD_EXE build hello.blood -o "$env:RUNNER_TEMP\misg-blood-smoke.exe"
+          if (-not (Test-Path "$env:RUNNER_TEMP\misg-blood-smoke.exe")) {
+            throw "Blood smoke-test executable was not produced"
+          }
+          & "$env:RUNNER_TEMP\misg-blood-smoke.exe"
