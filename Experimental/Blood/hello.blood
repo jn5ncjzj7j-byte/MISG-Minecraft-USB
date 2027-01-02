@@ -1,8 +1,72 @@
 namespace main
 
-pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host } {
-        std.sys.Stdio.write_out("MISG Blood experiment is running.\n")?
+@derive(Copy, Eq)
+enum Page { Home, Servers, Settings }
+
+@derive(Copy, Eq)
+enum Msg { Home, Servers, Settings }
+
+@derive(Copy)
+struct State { page: Page = .Home }
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(28.0) })
+    let heading = v.style(ui.Style { font: ui.Font.sized(24.0, ui.FACE_SEMIBOLD) })
+    let muted = v.style(ui.Style { color: .Some(t.muted) })
+    let card = v.style(ui.Style {
+        radius: 14.0, corners: .Squircle, bg: .Some(t.surface)
+        border_w: 1.0, border: .Some(t.border), clip_children: true
+    })
+    v.col("root", ui.Box { h: .Fill, gap: 20.0, style: root }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            v.col("brand", ui.Box { gap: 3.0 }) { mut v =>
+                v.text("title", "MISG Blood Edition", heading)
+                v.text("subtitle", "Minecraft Server Manager", muted)
+            }
+            v.space()
+            v.text("build", "EXPERIMENTAL", muted)
+        }
+        v.row("navigation", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("home", "Home", .Home)
+            v.button("servers", "Servers", .Servers)
+            v.button("settings", "Settings", .Settings)
+        }
+        v.col("content", ui.Box { h: .Fill, gap: 16.0, style: card }) { mut v =>
+            match s.page {
+                .Home => {
+                    v.text("page-title", "Dashboard", heading)
+                    v.text("welcome", "Blood Edition is running.", ui.StyleId.none())
+                    v.text("server-status", "Server status: Not connected", muted)
+                    v.text("next-step", "Open Servers to view the server management area.", muted)
+                }
+                .Servers => {
+                    v.text("page-title", "Servers", heading)
+                    v.text("server-empty", "No server is connected to this experimental interface yet.", ui.StyleId.none())
+                    v.text("server-note", "Server discovery and control are not implemented in this Blood prototype.", muted)
+                }
+                .Settings => {
+                    v.text("page-title", "Settings", heading)
+                    v.text("settings-note", "Blood Edition interface settings will appear here.", ui.StyleId.none())
+                    v.text("status", "The native window is running.", muted)
+                }
+            }
+        }
+        v.text("footer", "MISG • Blood runtime experiment", muted)
     }
-    0
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Home => s.page = .Home
+        .Servers => s.page = .Servers
+        .Settings => s.page = .Settings
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.run("MISG Blood Edition", 960.0, 640.0, State {}, draw, on)
+    }
 }
