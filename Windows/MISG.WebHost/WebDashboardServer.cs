@@ -129,6 +129,42 @@ internal sealed class WebDashboardServer : IAsyncDisposable
             if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
             await context.Response.WriteAsJsonAsync(_host.GetWebServerState());
         });
+        _app.MapGet("/api/modrinth/search", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                var serverId = context.Request.Query["serverId"].ToString();
+                var query = context.Request.Query["query"].ToString();
+                var type = context.Request.Query["type"].ToString();
+                if (string.IsNullOrWhiteSpace(serverId) || query.Length > 160 || string.IsNullOrWhiteSpace(type))
+                    throw new InvalidDataException("Choose a server and enter a search term.");
+                var results = await _host.SearchModrinthAsync(serverId, query, type);
+                await context.Response.WriteAsJsonAsync(results);
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
+        });
+        _app.MapPost("/api/modrinth/{id}/install", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                var request = await JsonSerializer.DeserializeAsync<ModrinthInstallRequest>(context.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (request is null || string.IsNullOrWhiteSpace(request.ProjectId))
+                    throw new InvalidDataException("Select a Modrinth project to install.");
+                var file = await _host.InstallModrinthProjectAsync(context.Request.RouteValues["id"]?.ToString() ?? "", request.ProjectId, request.Type ?? "");
+                await context.Response.WriteAsJsonAsync(new { success = true, file });
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
+        });
         _app.MapGet("/assets/logo.png", () =>
         {
             var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "logo.png");
@@ -319,7 +355,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
     }
 
     private sealed record LoginRequest(string? Pin);
-    private sealed record CommandRequest(string Command);
+    private sealed record CommandRequest(string Command);\n    private sealed record ModrinthInstallRequest(string ProjectId, string? Type);
     private sealed record LoginAttempt(int Count, DateTime BlockedUntil);
 
     private const string Page = """
@@ -366,7 +402,7 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 <nav class="nav">
 <button class="active" data-page="home"><span class="nav-icon">⌂</span><span class="nav-text">Home</span></button>
 <button data-page="servers"><span class="nav-icon">▣</span><span class="nav-text">Server</span></button>
-<button data-page="console"><span class="nav-icon">⌘</span><span class="nav-text">Console</span></button>
+<button data-page="console"><span class="nav-icon">⌘</span><span class="nav-text">Console</span></button>\n<button data-page="downloads"><span class="nav-icon">⇩</span><span class="nav-text">Downloads</span></button>
 <button data-page="settings"><span class="nav-icon">⚙</span><span class="nav-text">Settings</span></button>
 </nav>
 <div class="sidebar-usage"><div class="sidebar-usage-head"><b>LIVE USAGE</b><span id="sidebarUsageCount">0 servers</span></div><div class="sidebar-usage-list" id="sidebarUsage"><div class="sidebar-usage-empty">Waiting for server metrics…</div></div></div>
@@ -383,6 +419,16 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 <section class="page" id="page-servers">
 <div class="page-head"><div><div class="eyebrow">MANAGE YOUR INSTANCES</div><h2>All servers</h2><div class="sub">Start, stop and inspect your saved server profiles.</div></div><input class="search" id="serverSearch" placeholder="Search servers..."></div>
 <div id="allServers" class="server-grid"></div>
+</section>
+<section class="page" id="page-downloads">
+<div class="page-head"><div><div class="eyebrow">MODRINTH INTEGRATION</div><h2>Mods & Plugins</h2><div class="sub">Search compatible Modrinth projects and install them directly into a saved server on the USB drive.</div></div></div>
+<div class="panel">
+<div class="setting-row"><div><b>Target server</b><p>Choose the server that will receive the download.</p></div><select id="modrinthServer" class="search" aria-label="Target server"></select></div>
+<div class="command-row"><input id="modrinthQuery" class="search" style="flex:1;width:auto" placeholder="Search mods or plugins..." maxlength="160"><button class="btn btn-primary" id="modrinthSearch">Search Modrinth</button></div>
+<p class="sub" id="modrinthStatus">Choose a server to search compatible projects.</p>
+<div id="modrinthResults" class="server-grid"></div>
+</div>
+<div class="panel"><b style="font-size:12px">Compatibility</b><p class="sub">Results are filtered using the selected server's Minecraft version and server software. Mod installs are for supported modded server loaders; plugin installs are for Paper and Purpur. Some projects may still require additional dependencies.</p></div>
 </section>
 <section class="page" id="page-console">
 <div class="page-head"><div><div class="eyebrow">LIVE SERVER CONTROL</div><h2>Server console</h2><div class="sub">Choose a running server and send a command.</div></div></div>
@@ -402,8 +448,12 @@ const $=id=>document.getElementById(id);let servers=[];let selectedId=null;let t
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Request failed');return data}
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
 async function loadNetwork(){try{const data=await api('/api/network');const hostUrl='http://misg-server';$('networkHost').textContent=hostUrl;$('copyHost').onclick=()=>{navigator.clipboard?.writeText(hostUrl).then(()=>notify('Local host address copied')).catch(()=>notify(hostUrl))};const container=$('networkAddresses');container.replaceChildren();if(!data.addresses.length){const note=document.createElement('p');note.className='sub';note.textContent='No private IPv4 address detected. Check that this PC is connected to your local network.';container.append(note)}for(const address of data.addresses){const url='http://'+address;const row=document.createElement('div');row.className='setting-row';const info=document.createElement('div');const title=document.createElement('b');title.textContent='Local IP address';const link=document.createElement('p');const anchor=document.createElement('a');anchor.href=url;anchor.target='_blank';anchor.rel='noopener';anchor.textContent=url;link.append(anchor);info.append(title,link);const button=document.createElement('button');button.className='btn btn-quiet';button.textContent='Copy';button.onclick=()=>navigator.clipboard?.writeText(url).then(()=>notify('Local IP copied')).catch(()=>notify(url));row.append(info,button);container.append(row)}}catch(error){$('networkHost').textContent='Could not load local addresses';$('networkAddresses').textContent=error.message}}
-function showPage(name,push=true){const page=name==="overview"?"home":name;if(!["home","console","servers","settings"].includes(page))return;currentPage=page;if(push)history.pushState({page},"",page==="home"?"/home":"/"+(page==="servers"?"server":page));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+page));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("pageTitle").textContent={home:"Home",servers:"Server",console:"Console",settings:"Settings"}[page];if(page==="console"&&selectedId)loadConsole();if(page==="settings")loadNetwork();if(page==="home")renderHome()}
+function showPage(name,push=true){const page=name==="overview"?"home":name;if(!["home","console","servers","downloads","settings"].includes(page))return;currentPage=page;if(push)history.pushState({page},"",page==="home"?"/home":"/"+(page==="servers"?"server":page));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+page));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("pageTitle").textContent={home:"Home",servers:"Server",console:"Console",downloads:"Downloads",settings:"Settings"}[page];if(page==="console"&&selectedId)loadConsole();if(page==="downloads")renderModrinthServers();if(page==="settings")loadNetwork();if(page==="home")renderHome()}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.go)));
+function renderModrinthServers(){const select=$("modrinthServer");const previous=select.value;select.replaceChildren();servers.forEach(server=>{const option=document.createElement("option");option.value=server.id;option.textContent=server.name+" · "+server.edition+" · "+server.version;select.append(option)});if(servers.some(server=>server.id===previous))select.value=previous;else if(selectedId&&servers.some(server=>server.id===selectedId))select.value=selectedId;if(!servers.length){$("modrinthStatus").textContent="No servers available. Create a server in MISG first.";return}$("modrinthStatus").textContent="Ready to search "+(isPluginServer(select.value)?"Paper plugins.":"compatible mods.");}
+function isPluginServer(id){const server=servers.find(item=>item.id===id);return !!server&&["paper","purpur"].includes((server.software||server.serverSoftware||"").toLowerCase())}
+async function searchModrinth(){const id=$("modrinthServer").value;const query=$("modrinthQuery").value.trim();if(!id){notify("Choose a server first");return}if(!query){notify("Enter a search term");return}const server=servers.find(item=>item.id===id);const type=server&&["paper","purpur"].includes((server.software||server.serverSoftware||"").toLowerCase())?"plugin":"mod";$("modrinthSearch").disabled=true;$("modrinthStatus").textContent="Searching Modrinth...";$("modrinthResults").replaceChildren();try{const results=await api("/api/modrinth/search?serverId="+encodeURIComponent(id)+"&query="+encodeURIComponent(query)+"&type="+type);if(!results.length){$("modrinthStatus").textContent="No compatible projects found.";return}$("modrinthStatus").textContent=results.length+" compatible projects found.";for(const project of results){const card=document.createElement("article");card.className="server-card";const top=document.createElement("div");top.className="server-top";const info=document.createElement("div");const title=document.createElement("div");title.className="server-name";title.textContent=project.title;const description=document.createElement("div");description.className="server-meta";description.textContent=project.description||"No description provided.";info.append(title,description);const downloads=document.createElement("span");downloads.className="badge off";downloads.textContent=Number(project.downloads||0).toLocaleString()+" downloads";top.append(info,downloads);const actions=document.createElement("div");actions.className="card-actions";const install=document.createElement("button");install.className="btn btn-primary";install.textContent=type==="plugin"?"Install plugin":"Install mod";install.onclick=()=>installModrinth(id,project.id,type,install);const link=document.createElement("a");link.className="btn btn-quiet";link.href="https://modrinth.com/project/"+encodeURIComponent(project.id);link.target="_blank";link.rel="noopener";link.textContent="View project";actions.append(install,link);card.append(top,actions);$("modrinthResults").append(card)}}catch(error){$("modrinthStatus").textContent=error.message;notify(error.message)}finally{$("modrinthSearch").disabled=false}}
+async function installModrinth(serverId,projectId,type,button){button.disabled=true;button.textContent="Installing...";try{const result=await api("/api/modrinth/"+encodeURIComponent(serverId)+"/install",{method:"POST",body:JSON.stringify({projectId,type})});notify("Installed "+result.file);button.textContent="Installed"}catch(error){notify(error.message);button.disabled=false;button.textContent=type==="plugin"?"Install plugin":"Install mod"}}
 function makeServerCard(server){const card=document.createElement('article');card.className='server-card';const top=document.createElement('div');top.className='server-top';const info=document.createElement('div');const name=document.createElement('div');name.className='server-name';name.textContent=server.name;const meta=document.createElement('div');meta.className='server-meta';meta.textContent=server.edition+' Edition · '+server.version;info.append(name,meta);const badge=document.createElement('span');badge.className='badge '+(server.running?'on':'off');badge.textContent=server.running?'● RUNNING':'● OFFLINE';top.append(info,badge);const metrics=document.createElement('div');metrics.className='server-metrics';metrics.textContent=server.metrics||'No runtime metrics available';const actions=document.createElement('div');actions.className='card-actions';const toggle=document.createElement('button');toggle.className='btn '+(server.running?'btn-danger':'btn-success');toggle.textContent=server.running?'Stop server':'Start server';toggle.addEventListener('click',()=>serverAction(server,server.running?'stop':'start'));const consoleButton=document.createElement('button');consoleButton.className='btn btn-quiet';consoleButton.textContent='Open console';consoleButton.addEventListener('click',()=>{selectedId=server.id;showPage('console');renderConsole();loadConsole()});const backupButton=document.createElement('button');backupButton.className='btn btn-quiet';backupButton.textContent='Backup world';backupButton.addEventListener('click',()=>createBackup(server));actions.append(toggle,consoleButton,backupButton);card.append(top,metrics,actions);return card}
 function metricValue(server,label){if(!server.running)return null;const match=(server.metrics||'').match(new RegExp(label+'\\s+([^·]+)'));return match?match[1].trim():null}
 function percentValue(value){if(!value)return null;const match=value.match(/([0-9]+(?:\.[0-9]+)?)%/);return match?Math.max(0,Math.min(100,Number(match[1]))):null}
