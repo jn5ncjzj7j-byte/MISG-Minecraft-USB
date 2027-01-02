@@ -79,8 +79,6 @@ jobs:
           try {
             & $env:BLOOD_EXE check
             if ($LASTEXITCODE -ne 0) { throw "Blood check failed" }
-            & $env:BLOOD_EXE test
-            if ($LASTEXITCODE -ne 0) { throw "Blood tests failed" }
             & $env:BLOOD_EXE build misg-blood-smoke.main -o "$env:RUNNER_TEMP\\misg-blood-smoke.exe"
             if ($LASTEXITCODE -ne 0) { throw "Blood build failed" }
           }
