@@ -129,6 +129,36 @@ internal sealed class WebDashboardServer : IAsyncDisposable
             if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
             await context.Response.WriteAsJsonAsync(_host.GetWebServerState());
         });
+        _app.MapGet("/api/software/versions", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                await context.Response.WriteAsJsonAsync(await _host.GetMinecraftVersionsAsync());
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
+        });
+        _app.MapPost("/api/servers/create", async context =>
+        {
+            if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+            try
+            {
+                var request = await JsonSerializer.DeserializeAsync<CreateServerRequest>(context.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (request is null)
+                    throw new InvalidDataException("Enter the server details.");
+                var id = await _host.CreateJavaServerAsync(request.Name ?? "", request.Version ?? "", request.Software ?? "");
+                await context.Response.WriteAsJsonAsync(new { success = true, id });
+            }
+            catch (Exception ex)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+            }
+        });
         _app.MapGet("/api/modrinth/search", async context =>
         {
             if (!IsAuthenticated(context)) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
@@ -355,7 +385,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
     }
 
     private sealed record LoginRequest(string? Pin);
-    private sealed record CommandRequest(string Command);\n    private sealed record ModrinthInstallRequest(string ProjectId, string? Type);
+    private sealed record CommandRequest(string Command);\n    private sealed record ModrinthInstallRequest(string ProjectId, string? Type);\n    private sealed record CreateServerRequest(string? Name, string? Version, string? Software);
     private sealed record LoginAttempt(int Count, DateTime BlockedUntil);
 
     private const string Page = """
@@ -421,7 +451,8 @@ button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}button:di
 <div id="allServers" class="server-grid"></div>
 </section>
 <section class="page" id="page-downloads">
-<div class="page-head"><div><div class="eyebrow">MODRINTH INTEGRATION</div><h2>Mods & Plugins</h2><div class="sub">Search compatible Modrinth projects and install them directly into a saved server on the USB drive.</div></div></div>
+<div class="page-head"><div><div class="eyebrow">MODRINTH INTEGRATION</div><h2>Mods & Plugins</h2><div class="sub">Search compatible Modrinth projects and install them directly into a saved server on the USB drive.</div><div class="panel"><div class="panel-head"><h3>Create Java server</h3><span class="badge on">REAL DOWNLOAD</span></div><p class="sub">Download a Minecraft server directly to the USB drive and add it to your server list.</p><div class="setting-row"><div><b>Server name</b><p>Choose a name for this server.</p></div><input class="search" id="createServerName" maxlength="48" placeholder="My Minecraft Server"></div><div class="setting-row"><div><b>Minecraft version</b><p>Latest Mojang release list.</p></div><select class="search" id="createServerVersion"></select></div><div class="setting-row"><div><b>Server software</b><p>Vanilla, Paper, Fabric or Purpur.</p></div><select class="search" id="createServerSoftware"><option>Vanilla</option><option>Paper</option><option>Fabric</option><option>Purpur</option></select></div><div class="card-actions"><button class="btn btn-primary" id="createServerButton">Download & create server</button><span class="sub" id="createServerStatus">Loading Minecraft versions…</span></div></div>
+</div></div>
 <div class="panel">
 <div class="setting-row"><div><b>Target server</b><p>Choose the server that will receive the download.</p></div><select id="modrinthServer" class="search" aria-label="Target server"></select></div>
 <div class="command-row"><input id="modrinthQuery" class="search" style="flex:1;width:auto" placeholder="Search mods or plugins..." maxlength="160"><button class="btn btn-primary" id="modrinthSearch">Search Modrinth</button></div>
@@ -448,8 +479,10 @@ const $=id=>document.getElementById(id);let servers=[];let selectedId=null;let t
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Request failed');return data}
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
 async function loadNetwork(){try{const data=await api('/api/network');const hostUrl='http://misg-server';$('networkHost').textContent=hostUrl;$('copyHost').onclick=()=>{navigator.clipboard?.writeText(hostUrl).then(()=>notify('Local host address copied')).catch(()=>notify(hostUrl))};const container=$('networkAddresses');container.replaceChildren();if(!data.addresses.length){const note=document.createElement('p');note.className='sub';note.textContent='No private IPv4 address detected. Check that this PC is connected to your local network.';container.append(note)}for(const address of data.addresses){const url='http://'+address;const row=document.createElement('div');row.className='setting-row';const info=document.createElement('div');const title=document.createElement('b');title.textContent='Local IP address';const link=document.createElement('p');const anchor=document.createElement('a');anchor.href=url;anchor.target='_blank';anchor.rel='noopener';anchor.textContent=url;link.append(anchor);info.append(title,link);const button=document.createElement('button');button.className='btn btn-quiet';button.textContent='Copy';button.onclick=()=>navigator.clipboard?.writeText(url).then(()=>notify('Local IP copied')).catch(()=>notify(url));row.append(info,button);container.append(row)}}catch(error){$('networkHost').textContent='Could not load local addresses';$('networkAddresses').textContent=error.message}}
-function showPage(name,push=true){const page=name==="overview"?"home":name;if(!["home","console","servers","downloads","settings"].includes(page))return;currentPage=page;if(push)history.pushState({page},"",page==="home"?"/home":"/"+(page==="servers"?"server":page));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+page));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("pageTitle").textContent={home:"Home",servers:"Server",console:"Console",downloads:"Downloads",settings:"Settings"}[page];if(page==="console"&&selectedId)loadConsole();if(page==="downloads")renderModrinthServers();if(page==="settings")loadNetwork();if(page==="home")renderHome()}
+function showPage(name,push=true){const page=name==="overview"?"home":name;if(!["home","console","servers","downloads","settings"].includes(page))return;currentPage=page;if(push)history.pushState({page},"",page==="home"?"/home":"/"+(page==="servers"?"server":page));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+page));document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));$("pageTitle").textContent={home:"Home",servers:"Server",console:"Console",downloads:"Downloads",settings:"Settings"}[page];if(page==="console"&&selectedId)loadConsole();if(page==="downloads"){renderModrinthServers();loadCreateServerVersions();}if(page==="settings")loadNetwork();if(page==="home")renderHome()}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.go)));
+async function loadCreateServerVersions(){const select=$("createServerVersion");try{const versions=await api("/api/software/versions");select.replaceChildren();versions.forEach(version=>{const option=document.createElement("option");option.value=version;option.textContent=version;select.append(option)});$("createServerStatus").textContent=versions.length+" releases available."}catch(error){$("createServerStatus").textContent=error.message}}
+async function createServer(){const name=$("createServerName").value.trim();const version=$("createServerVersion").value;const software=$("createServerSoftware").value;if(!name||!version){notify("Enter a server name and choose a version");return}const button=$("createServerButton");button.disabled=true;button.textContent="Downloading...";$("createServerStatus").textContent="Downloading "+software+" "+version+" to USB...";try{await api("/api/servers/create",{method:"POST",body:JSON.stringify({name,version,software})});$("createServerStatus").textContent="Server created successfully.";notify("Server downloaded and created");await refresh();showPage("servers")}catch(error){$("createServerStatus").textContent=error.message;notify(error.message)}finally{button.disabled=false;button.textContent="Download & create server"}}
 function renderModrinthServers(){const select=$("modrinthServer");const previous=select.value;select.replaceChildren();servers.forEach(server=>{const option=document.createElement("option");option.value=server.id;option.textContent=server.name+" · "+server.edition+" · "+server.version;select.append(option)});if(servers.some(server=>server.id===previous))select.value=previous;else if(selectedId&&servers.some(server=>server.id===selectedId))select.value=selectedId;if(!servers.length){$("modrinthStatus").textContent="No servers available. Create a server in MISG first.";return}$("modrinthStatus").textContent="Ready to search "+(isPluginServer(select.value)?"Paper plugins.":"compatible mods.");}
 function isPluginServer(id){const server=servers.find(item=>item.id===id);return !!server&&["paper","purpur"].includes((server.software||server.serverSoftware||"").toLowerCase())}
 async function searchModrinth(){const id=$("modrinthServer").value;const query=$("modrinthQuery").value.trim();if(!id){notify("Choose a server first");return}if(!query){notify("Enter a search term");return}const server=servers.find(item=>item.id===id);const type=server&&["paper","purpur"].includes((server.software||server.serverSoftware||"").toLowerCase())?"plugin":"mod";$("modrinthSearch").disabled=true;$("modrinthStatus").textContent="Searching Modrinth...";$("modrinthResults").replaceChildren();try{const results=await api("/api/modrinth/search?serverId="+encodeURIComponent(id)+"&query="+encodeURIComponent(query)+"&type="+type);if(!results.length){$("modrinthStatus").textContent="No compatible projects found.";return}$("modrinthStatus").textContent=results.length+" compatible projects found.";for(const project of results){const card=document.createElement("article");card.className="server-card";const top=document.createElement("div");top.className="server-top";const info=document.createElement("div");const title=document.createElement("div");title.className="server-name";title.textContent=project.title;const description=document.createElement("div");description.className="server-meta";description.textContent=project.description||"No description provided.";info.append(title,description);const downloads=document.createElement("span");downloads.className="badge off";downloads.textContent=Number(project.downloads||0).toLocaleString()+" downloads";top.append(info,downloads);const actions=document.createElement("div");actions.className="card-actions";const install=document.createElement("button");install.className="btn btn-primary";install.textContent=type==="plugin"?"Install plugin":"Install mod";install.onclick=()=>installModrinth(id,project.id,type,install);const link=document.createElement("a");link.className="btn btn-quiet";link.href="https://modrinth.com/project/"+encodeURIComponent(project.id);link.target="_blank";link.rel="noopener";link.textContent="View project";actions.append(install,link);card.append(top,actions);$("modrinthResults").append(card)}}catch(error){$("modrinthStatus").textContent=error.message;notify(error.message)}finally{$("modrinthSearch").disabled=false}}
