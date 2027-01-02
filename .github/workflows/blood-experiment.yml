@@ -110,6 +110,14 @@ jobs:
           }
           Write-Host "Native MISG Blood Edition window was compiled successfully. Interactive launch is verified on a Windows desktop, not in the headless CI runner."
 
+      - name: Upload Windows test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: misg-blood-edition-windows-x64
+          path: ${{ runner.temp }}/misg-blood-smoke.exe
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Create GitHub prerelease
         if: startsWith(github.ref, 'refs/tags/blood-v')
         uses: softprops/action-gh-release@v2
