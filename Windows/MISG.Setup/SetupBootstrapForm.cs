@@ -52,7 +52,7 @@ internal sealed class SetupBootstrapForm : Form
         browse.Click += (_, _) => BrowseDestination();
         Controls.Add(browse);
 
-        _shortcuts.Text = "Create Desktop, Start Menu and installation-folder shortcuts";
+        _shortcuts.Text = "Create one MISG Desktop shortcut";
         _shortcuts.Checked = true;
         _shortcuts.AutoSize = true;
         _shortcuts.Location = new Point(30, 295);
@@ -194,7 +194,7 @@ internal sealed class SetupBootstrapForm : Form
                 throw new InvalidDataException("The selected package is missing " + executableName + ".");
 
             SetProgress(86, "Copying MISG into the selected folder...");
-            PortableSetupService.CopyUsbToUsb(extract, _destination.Text, _shortcuts.Checked || webOnly, webOnly);
+            PortableSetupService.CopyUsbToUsb(extract, _destination.Text, _shortcuts.Checked, webOnly);
             var installedExe = Path.Combine(_destination.Text, "MISG", executableName);
             if (!File.Exists(installedExe))
                 throw new FileNotFoundException("MISG was not found after installation.");
