@@ -40,6 +40,7 @@ public sealed class MainForm : Form
     private bool _autoStartCheckInProgress;
     private bool _backgroundLaunch;
     private readonly bool _webOnly;
+    private readonly bool _silentWebOnly;
     private WebDashboardServer? _webServer;
     private readonly System.Windows.Forms.Timer _refreshTimer = new();
     private readonly CheckBox _eula = new();
@@ -53,6 +54,7 @@ public sealed class MainForm : Form
         MISG.Host.ResponsiveLayout.Enable(this);
         _backgroundLaunch = backgroundLaunch || webOnly;
         _webOnly = webOnly;
+        _silentWebOnly = backgroundLaunch && webOnly;
         PortablePaths.Initialize();
         _store = PortablePaths.HasSavedDestination ? new ProfileStore(PortablePaths.Root) : null!;
         Text = "MISG Minecraft Server Manager";
@@ -102,8 +104,11 @@ public sealed class MainForm : Form
                     AppendConsole("Web Only dashboard: http://" + (addresses ?? "127.0.0.1") + ":" + _webServer.Port);
                     AppendConsole("Web dashboard access PIN: " + _webServer.GetPin());
                     var dashboardUrl = "http://" + (addresses ?? "127.0.0.1") + ":" + _webServer.Port;
-                    MessageBox.Show(this, "Web Only is running.\n\nDashboard URL: " + dashboardUrl + "\nAccess PIN: " + _webServer.GetPin() + "\n\nOther devices on the same Wi-Fi can open this URL and enter the PIN.", "MISG Web Dashboard", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    Process.Start(new ProcessStartInfo("http://127.0.0.1:" + _webServer.Port) { UseShellExecute = true });
+                    if (!_silentWebOnly)
+                    {
+                        MessageBox.Show(this, "Web Only is running.\n\nDashboard URL: " + dashboardUrl + "\nAccess PIN: " + _webServer.GetPin() + "\n\nOther devices on the same Wi-Fi can open this URL and enter the PIN.", "MISG Web Dashboard", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        Process.Start(new ProcessStartInfo("http://127.0.0.1:" + _webServer.Port) { UseShellExecute = true });
+                    }
                     Hide();
                 }
                 catch (Exception ex)
