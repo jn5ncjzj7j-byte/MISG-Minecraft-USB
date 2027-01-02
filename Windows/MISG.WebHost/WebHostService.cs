@@ -166,7 +166,6 @@ internal sealed class WebHostService
             try
             {
                 _store.Create(profile, temporary);
-                _runners.TryAdd(profile.Id, new ServerRunner());
             }
             finally
             {
