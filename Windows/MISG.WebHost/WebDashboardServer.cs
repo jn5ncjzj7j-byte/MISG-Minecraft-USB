@@ -67,7 +67,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
         _app.Use(async (context, next) =>
         {
             var remote = context.Connection.RemoteIpAddress;
-            if (remote is null || (!IPAddress.IsLoopback(remote) && !IsPrivateIpv4(remote.MapToIPv4())))
+            if (remote is null || (!IPAddress.IsLoopback(remote) && !IsPrivateNetworkAddress(remote)))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -280,14 +280,24 @@ internal sealed class WebDashboardServer : IAsyncDisposable
         return expiry == DateTime.MaxValue;
     }
 
+    private static bool IsPrivateNetworkAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+        var bytes = address.GetAddressBytes();
+        if (address.AddressFamily == AddressFamily.InterNetwork)
+            return bytes[0] == 10 ||
+                (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
+                (bytes[0] == 192 && bytes[1] == 168) ||
+                (bytes[0] == 169 && bytes[1] == 254);
+        return address.AddressFamily == AddressFamily.InterNetworkV6 &&
+            ((bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80));
+    }
+
     private static bool IsPrivateIpv4(IPAddress address)
     {
-        var bytes = address.GetAddressBytes();
-        return bytes.Length == 4 &&
-            (bytes[0] == 10 ||
-             (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
-             (bytes[0] == 192 && bytes[1] == 168) ||
-             (bytes[0] == 169 && bytes[1] == 254));
+        return address.AddressFamily == AddressFamily.InterNetwork &&
+            IsPrivateNetworkAddress(address);
     }
 
     private static bool FixedEquals(string left, string right)
