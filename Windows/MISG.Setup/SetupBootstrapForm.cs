@@ -202,7 +202,12 @@ internal sealed class SetupBootstrapForm : Form
 
             SetProgress(86, "Copying MISG into the selected folder...");
             PortableSetupService.CopyUsbToUsb(extract, _destination.Text, _shortcuts.Checked, webOnly);
-            var installedExe = Path.Combine(_destination.Text, "MISG", executableName);
+            var installDirectory = File.Exists(Path.Combine(_destination.Text, "MISG-PORTABLE.ID")) ||
+                File.Exists(Path.Combine(_destination.Text, "MISG.Host.exe")) ||
+                File.Exists(Path.Combine(_destination.Text, "MISG.WebHost.exe"))
+                ? _destination.Text
+                : Path.Combine(_destination.Text, "MISG");
+            var installedExe = Path.Combine(installDirectory, executableName);
             if (!File.Exists(installedExe))
                 throw new FileNotFoundException("MISG was not found after installation.");
 
