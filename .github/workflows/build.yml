@@ -121,6 +121,7 @@ jobs:
           Compress-Archive -Path publish/* -DestinationPath MISG-Minecraft-USB-Windows-x64.zip -CompressionLevel Optimal
           New-Item -ItemType Directory -Path web-only-package | Out-Null
           Copy-Item publish/MISG.WebHost.exe web-only-package/MISG.WebHost.exe
+          if (Test-Path publish/Assets) { Copy-Item publish/Assets web-only-package/Assets -Recurse -Force }
           Compress-Archive -Path web-only-package/* -DestinationPath MISG-WebOnly-Windows-x64.zip -CompressionLevel Optimal
           $fullHash = (Get-FileHash MISG-Minecraft-USB-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $webHash = (Get-FileHash MISG-WebOnly-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
