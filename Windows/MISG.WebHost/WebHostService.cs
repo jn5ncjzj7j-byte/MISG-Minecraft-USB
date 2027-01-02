@@ -22,10 +22,24 @@ internal sealed class WebHostService
 
     public IReadOnlyList<WebServerState> GetWebServerState()
     {
+        var localAddress = NetworkStatusService.GetLocalAddress();
         return _store.Load().Select(profile =>
         {
             var runner = GetRunner(profile);
-            return new WebServerState(profile.Id, profile.Name, profile.Edition, profile.MinecraftVersion, runner.IsRunning, runner.IsRunning ? runner.GetMetricsSummary() : "Offline");
+            var directory = _store.GetDirectory(profile);
+            var running = runner.IsRunning;
+            var metrics = running ? runner.GetMetricsSummary() : "Offline";
+            var javaPort = profile.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase)
+                ? NetworkStatusService.GetServerPort(directory, "Java")
+                : null;
+            var bedrockEnabled = profile.Edition.Equals("Bedrock", StringComparison.OrdinalIgnoreCase) || profile.BedrockCrossplayEnabled;
+            var bedrockPort = bedrockEnabled ? NetworkStatusService.GetServerPort(directory, "Bedrock") : null;
+            var javaLocal = javaPort is int jp && localAddress is not null ? $"{localAddress}:{jp}" : null;
+            var bedrockLocal = bedrockPort is int bp && localAddress is not null ? $"{localAddress}:{bp}" : null;
+            var javaPlayit = javaPort is int jport ? NetworkStatusService.GetPlayitTunnelStatus(jport).Address : null;
+            var bedrockPlayit = bedrockPort is int bport ? NetworkStatusService.GetPlayitTunnelStatus(bport).Address : null;
+            return new WebServerState(profile.Id, profile.Name, profile.Edition, profile.MinecraftVersion, running, metrics,
+                javaLocal, javaPlayit, bedrockLocal, bedrockPlayit, bedrockEnabled);
         }).ToList();
     }
 
@@ -135,4 +149,4 @@ internal sealed class WebHostService
     }
 }
 
-internal sealed record WebServerState(string Id, string Name, string Edition, string Version, bool Running, string Metrics);
+internal sealed record WebServerState(string Id, string Name, string Edition, string Version, bool Running, string Metrics, string? JavaLocalAddress, string? JavaPlayitAddress, string? BedrockLocalAddress, string? BedrockPlayitAddress, bool BedrockEnabled);
