@@ -77,6 +77,7 @@ internal sealed class WebDashboardServer : IAsyncDisposable
             await next();
         });
         _app.MapGet("/", () => Results.Content(Page, "text/html; charset=utf-8"));
+        _app.MapFallback(() => Results.Content(Page, "text/html; charset=utf-8"));
         _app.MapPost("/api/login", async context =>
         {
             var key = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
