@@ -118,15 +118,25 @@ public static class PortableSetupService
             throw new FileNotFoundException("MISG executable was not found for shortcut creation.", executable);
 
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var startMenu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
         Directory.CreateDirectory(desktop);
-        Directory.CreateDirectory(startMenu);
 
-        var shortcutName = webOnly ? "MISG Web Dashboard.lnk" : "MISG.lnk";
-        var arguments = "";
-        TryCreateWindowsShortcut(Path.Combine(installDirectory, shortcutName), executable, installDirectory, iconLocation, arguments);
-        TryCreateWindowsShortcut(Path.Combine(desktop, shortcutName), executable, installDirectory, iconLocation, arguments);
-        TryCreateWindowsShortcut(Path.Combine(startMenu, shortcutName), executable, installDirectory, iconLocation, arguments);
+        var desktopShortcut = Path.Combine(desktop, "MISG.lnk");
+        var legacyShortcuts = new[]
+        {
+            Path.Combine(desktop, "MISG Web Dashboard.lnk"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "MISG.lnk"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "MISG Web Dashboard.lnk"),
+            Path.Combine(installDirectory, "MISG.lnk"),
+            Path.Combine(installDirectory, "MISG Web Dashboard.lnk")
+        };
+
+        foreach (var shortcut in legacyShortcuts)
+        {
+            if (File.Exists(shortcut))
+                File.Delete(shortcut);
+        }
+
+        TryCreateWindowsShortcut(desktopShortcut, executable, installDirectory, iconLocation, "");
     }
 
     private static void TryCreateWindowsShortcut(string shortcutPath, string executablePath, string workingDirectory, string iconPath, string arguments)
