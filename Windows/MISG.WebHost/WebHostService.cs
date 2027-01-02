@@ -124,6 +124,63 @@ internal sealed class WebHostService
         return Task.CompletedTask;
     }
 
+    public async Task<IReadOnlyList<string>> GetMinecraftVersionsAsync()
+    {
+        var releases = await MinecraftServerDownloader.GetReleasesAsync();
+        return releases.Select(item => item.Id).ToList();
+    }
+
+    public async Task<string> CreateJavaServerAsync(string name, string version, string software)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 48 || name.Any(char.IsControl))
+            throw new InvalidDataException("Enter a server name up to 48 characters.");
+        var allowed = new[] { "Vanilla", "Paper", "Fabric", "Purpur" };
+        var selectedSoftware = allowed.FirstOrDefault(item => item.Equals(software, StringComparison.OrdinalIgnoreCase));
+        if (selectedSoftware is null)
+            throw new NotSupportedException("Choose Vanilla, Paper, Fabric or Purpur.");
+        if (string.IsNullOrWhiteSpace(version) || version.Length > 32 || version.Any(ch => !char.IsLetterOrDigit(ch) && ch != '.' && ch != '-'))
+            throw new InvalidDataException("Choose a valid Minecraft release.");
+        var releases = await MinecraftServerDownloader.GetReleasesAsync();
+        if (!releases.Any(item => item.Id.Equals(version, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("The selected Minecraft release is not available.");
+        ServerBuildSelection? build = null;
+        if (selectedSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) ||
+            selectedSoftware.Equals("Fabric", StringComparison.OrdinalIgnoreCase))
+            build = await MinecraftServerDownloader.GetBuildSelectionAsync(version, selectedSoftware);
+        var downloads = Path.Combine(PortablePaths.Root, "data", "downloads");
+        Directory.CreateDirectory(downloads);
+        var temporary = Path.Combine(downloads, "server-" + Guid.NewGuid().ToString("N") + ".jar");
+        try
+        {
+            await MinecraftServerDownloader.DownloadAsync(version, selectedSoftware, temporary, null, default, null, build);
+            var profile = new ServerProfile
+            {
+                Name = name.Trim(),
+                Edition = "Java",
+                ServerSoftware = selectedSoftware,
+                MinecraftVersion = version,
+                JavaMajorVersion = JavaRuntimeManager.GetRequiredMajor(version),
+                EulaAccepted = true
+            };
+            await _gate.WaitAsync();
+            try
+            {
+                _store.Create(profile, temporary);
+                _runners.TryAdd(profile.Id, new ServerRunner());
+            }
+            finally
+            {
+                _gate.Release();
+            }
+            return profile.Id;
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+        }
+    }
+
     public async Task<IReadOnlyList<ModrinthProjectResult>> SearchModrinthAsync(string id, string query, string type)
     {
         var profile = FindProfile(id);
