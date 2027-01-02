@@ -15,6 +15,8 @@ public sealed class MainForm : Form
     private readonly Label _localIp = new();
     private readonly Label _javaPlayitIp = new();
     private readonly Label _bedrockPlayitIp = new();
+    private Panel? _javaPlayitIpRow;
+    private Panel? _bedrockPlayitIpRow;
     private readonly Label _selectedName = new();
     private readonly Button _serverPropertiesButton = new();
     private readonly Button _start = new();
@@ -282,10 +284,10 @@ public sealed class MainForm : Form
         localIpRow.Controls.Add(localIpContent);
         summary.Controls.Add(localIpRow);
 
-        var javaPlayitIpRow = CreateNetworkAddressRow(summary, networkToolTip, networkRowWidth, 78, _javaPlayitIp, "Java Playit IP: ", "Java Playit IP");
-        var bedrockPlayitIpRow = CreateNetworkAddressRow(summary, networkToolTip, networkRowWidth, 106, _bedrockPlayitIp, "Bedrock Playit IP: ", "Bedrock Playit IP");
-        summary.Controls.Add(javaPlayitIpRow);
-        summary.Controls.Add(bedrockPlayitIpRow);
+        _javaPlayitIpRow = CreateNetworkAddressRow(summary, networkToolTip, networkRowWidth, 78, _javaPlayitIp, "Java Playit IP: ", "Java Playit IP");
+        _bedrockPlayitIpRow = CreateNetworkAddressRow(summary, networkToolTip, networkRowWidth, 106, _bedrockPlayitIp, "Bedrock Playit IP: ", "Bedrock Playit IP");
+        summary.Controls.Add(_javaPlayitIpRow);
+        summary.Controls.Add(_bedrockPlayitIpRow);
         _eula.Text = "Minecraft EULA accepted during setup";
         _eula.ForeColor = Color.FromArgb(190, 200, 215);
         _eula.AutoSize = true;
@@ -966,6 +968,8 @@ public sealed class MainForm : Form
         _selectedName.Text = profile is null ? "No server selected" : profile.Name + "  ·  " + profile.Edition + automaticLabel;
         _serverPropertiesButton.Enabled = profile is not null;
         _modsButton.Text = profile?.Edition == "Bedrock" ? "Add-ons / Resource Packs" : "Mods / Plugins";
+        _javaPlayitIpRow!.Visible = profile?.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase) == true;
+        _bedrockPlayitIpRow!.Visible = profile?.Edition.Equals("Bedrock", StringComparison.OrdinalIgnoreCase) == true;
         var running = profile is not null && IsRunning(profile);
         _start.Text = running ? "■  Stop server" : "▶  Start server";
         _start.BackColor = running ? Color.FromArgb(190, 65, 75) : _accent;
@@ -1528,16 +1532,21 @@ public sealed class MainForm : Form
                 (!network.ServiceRunning ? "Not connected" : network.BedrockTunnelStatus.IsAvailable ? "Waiting for tunnel" : "Status unavailable");
             if (profile?.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase) == true)
             {
+                _javaPlayitIpRow!.Visible = true;
+                _bedrockPlayitIpRow!.Visible = network.Crossplay;
                 _javaPlayitIp.Text = "Java Playit IP: " + playitStatus;
-                _bedrockPlayitIp.Text = "Bedrock Playit IP: " + (network.Crossplay ? bedrockStatus : "Not configured");
+                _bedrockPlayitIp.Text = "Bedrock Playit IP: " + bedrockStatus;
             }
             else if (profile?.Edition.Equals("Bedrock", StringComparison.OrdinalIgnoreCase) == true)
             {
-                _javaPlayitIp.Text = "Java Playit IP: Not configured";
+                _javaPlayitIpRow!.Visible = false;
+                _bedrockPlayitIpRow!.Visible = true;
                 _bedrockPlayitIp.Text = "Bedrock Playit IP: " + playitStatus;
             }
             else
             {
+                _javaPlayitIpRow!.Visible = false;
+                _bedrockPlayitIpRow!.Visible = false;
                 _javaPlayitIp.Text = "Java Playit IP: —";
                 _bedrockPlayitIp.Text = "Bedrock Playit IP: —";
             }
@@ -1547,6 +1556,8 @@ public sealed class MainForm : Form
             if (!IsDisposed && requestId == _networkRefreshGeneration && (_profiles.SelectedItem as ServerProfile)?.Id == profileId)
             {
                 _localIp.Text = "Local IP: unavailable";
+                _javaPlayitIpRow!.Visible = profile?.Edition.Equals("Java", StringComparison.OrdinalIgnoreCase) == true;
+                _bedrockPlayitIpRow!.Visible = profile?.Edition.Equals("Bedrock", StringComparison.OrdinalIgnoreCase) == true;
                 _javaPlayitIp.Text = "Java Playit IP: Status unavailable";
                 _bedrockPlayitIp.Text = "Bedrock Playit IP: Status unavailable";
             }
