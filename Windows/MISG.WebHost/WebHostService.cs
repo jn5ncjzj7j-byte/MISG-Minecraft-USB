@@ -124,6 +124,97 @@ internal sealed class WebHostService
         return Task.CompletedTask;
     }
 
+    public async Task<IReadOnlyList<ModrinthProjectResult>> SearchModrinthAsync(string id, string query, string type)
+    {
+        var profile = FindProfile(id);
+        var plugins = profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) ||
+                      profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase);
+        var projectType = plugins ? "plugin" : "mod";
+        if (!string.Equals(type, projectType, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(plugins ? "This server supports Paper plugins." : "This server supports mods for its configured loader.");
+        var loader = plugins ? "paper" : profile.ServerSoftware.ToLowerInvariant();
+        var facets = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new[] { "project_type:" + projectType },
+            new[] { "versions:" + profile.MinecraftVersion },
+            new[] { "categories:" + loader }
+        });
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MISG-Minecraft-USB/1.0 (Web Modrinth integration)");
+        var url = "https://api.modrinth.com/v2/search?query=" + Uri.EscapeDataString(query.Trim()) +
+                  "&limit=30&offset=0&facets=" + Uri.EscapeDataString(facets);
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var results = new List<ModrinthProjectResult>();
+        foreach (var hit in document.RootElement.GetProperty("hits").EnumerateArray())
+        {
+            results.Add(new ModrinthProjectResult(
+                hit.GetProperty("project_id").GetString() ?? "",
+                hit.GetProperty("title").GetString() ?? "Unknown project",
+                hit.TryGetProperty("description", out var description) ? description.GetString() ?? "" : "",
+                hit.TryGetProperty("downloads", out var downloads) ? downloads.GetInt64() : 0,
+                hit.TryGetProperty("icon_url", out var icon) ? icon.GetString() ?? "" : ""));
+        }
+        return results;
+    }
+
+    public async Task<string> InstallModrinthProjectAsync(string id, string projectId, string type)
+    {
+        if (string.IsNullOrWhiteSpace(projectId) || projectId.Length > 64 || projectId.Any(ch => !char.IsLetterOrDigit(ch) && ch != '_' && ch != '-'))
+            throw new InvalidDataException("Invalid Modrinth project ID.");
+        var profile = FindProfile(id);
+        var directory = _store.GetDirectory(profile);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            throw new DirectoryNotFoundException("The server profile folder could not be found.");
+        var plugins = profile.ServerSoftware.Equals("Paper", StringComparison.OrdinalIgnoreCase) ||
+                      profile.ServerSoftware.Equals("Purpur", StringComparison.OrdinalIgnoreCase);
+        var expectedType = plugins ? "plugin" : "mod";
+        if (!string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(plugins ? "This server supports Paper plugins." : "This server supports mods for its configured loader.");
+        var loader = plugins ? "paper" : profile.ServerSoftware.ToLowerInvariant();
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MISG-Minecraft-USB/1.0 (Web Modrinth integration)");
+        var versionsUrl = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(projectId) +
+                          "/version?game_versions=" + Uri.EscapeDataString(System.Text.Json.JsonSerializer.Serialize(new[] { profile.MinecraftVersion })) +
+                          "&loaders=" + Uri.EscapeDataString(System.Text.Json.JsonSerializer.Serialize(new[] { loader }));
+        using var versionsResponse = await client.GetAsync(versionsUrl);
+        versionsResponse.EnsureSuccessStatusCode();
+        using var versionsDocument = System.Text.Json.JsonDocument.Parse(await versionsResponse.Content.ReadAsStringAsync());
+        var version = versionsDocument.RootElement.EnumerateArray()
+            .OrderByDescending(item => item.TryGetProperty("date_published", out var date) ? date.GetDateTime() : DateTime.MinValue)
+            .FirstOrDefault();
+        if (version.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+            throw new InvalidOperationException("No compatible release was found for this Minecraft version and loader.");
+        var file = version.GetProperty("files").EnumerateArray()
+            .FirstOrDefault(item => item.TryGetProperty("primary", out var primary) && primary.GetBoolean());
+        if (file.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+            file = version.GetProperty("files").EnumerateArray().FirstOrDefault();
+        if (file.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+            throw new InvalidDataException("The Modrinth release does not contain a downloadable file.");
+        var downloadUrl = file.GetProperty("url").GetString() ?? "";
+        if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.Host != "cdn.modrinth.com")
+            throw new InvalidDataException("Modrinth returned an untrusted download URL.");
+        var fileName = file.GetProperty("filename").GetString() ?? "";
+        fileName = Path.GetFileName(fileName);
+        if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The selected Modrinth file is not a JAR.");
+        var targetDirectory = Path.Combine(directory, plugins ? "plugins" : "mods");
+        Directory.CreateDirectory(targetDirectory);
+        var destination = Path.GetFullPath(Path.Combine(targetDirectory, fileName));
+        var safeRoot = Path.GetFullPath(targetDirectory) + Path.DirectorySeparatorChar;
+        if (!destination.StartsWith(safeRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Invalid download filename.");
+        using var download = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+        download.EnsureSuccessStatusCode();
+        if (download.Content.Headers.ContentLength is long length && length > 512L * 1024 * 1024)
+            throw new InvalidDataException("The selected file exceeds the 512 MB limit.");
+        await using var input = await download.Content.ReadAsStreamAsync();
+        await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
+        await input.CopyToAsync(output);
+        return fileName;
+    }
+
     public void ShutdownWebOnly() => ShutdownRequested?.Invoke();
 
     private ServerProfile FindProfile(string id)
@@ -150,3 +241,5 @@ internal sealed class WebHostService
 }
 
 internal sealed record WebServerState(string Id, string Name, string Edition, string Version, bool Running, string Metrics, string? JavaLocalAddress, string? JavaPlayitAddress, string? BedrockLocalAddress, string? BedrockPlayitAddress, bool BedrockEnabled);
+
+internal sealed record ModrinthProjectResult(string Id, string Title, string Description, long Downloads, string IconUrl);
