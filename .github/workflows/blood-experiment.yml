@@ -26,7 +26,7 @@ jobs:
         shell: pwsh
         run: |
           choco install llvm --yes --no-progress
-          $llvm = Join-Path $env:ProgramFiles "LLVM\bin"
+          $llvm = Join-Path $env:ProgramFiles "LLVM\\bin"
           if (Test-Path $llvm) {
             Add-Content -Path $env:GITHUB_PATH -Value $llvm
           }
@@ -60,14 +60,38 @@ jobs:
           clang --version
           lld-link --version
 
-      - name: Check, test and build smoke program
+      - name: Create and test a Blood project
         shell: pwsh
-        working-directory: Experimental/Blood
         run: |
-          & $env:BLOOD_EXE check hello.blood
-          & $env:BLOOD_EXE test hello.blood
-          & $env:BLOOD_EXE build hello.blood -o "$env:RUNNER_TEMP\misg-blood-smoke.exe"
-          if (-not (Test-Path "$env:RUNNER_TEMP\misg-blood-smoke.exe")) {
+          $project = Join-Path $env:RUNNER_TEMP "misg-blood-smoke"
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & $env:BLOOD_EXE new misg-blood-smoke
+            if ($LASTEXITCODE -ne 0) {
+              throw "Blood project creation failed"
+            }
+          }
+          finally {
+            Pop-Location
+          }
+          Copy-Item "$env:GITHUB_WORKSPACE\\Experimental\\Blood\\hello.blood" "$project\\main.blood" -Force
+          Push-Location $project
+          try {
+            & $env:BLOOD_EXE check
+            if ($LASTEXITCODE -ne 0) { throw "Blood check failed" }
+            & $env:BLOOD_EXE test
+            if ($LASTEXITCODE -ne 0) { throw "Blood tests failed" }
+            & $env:BLOOD_EXE build misg-blood-smoke.main -o "$env:RUNNER_TEMP\\misg-blood-smoke.exe"
+            if ($LASTEXITCODE -ne 0) { throw "Blood build failed" }
+          }
+          finally {
+            Pop-Location
+          }
+          $exe = Join-Path $env:RUNNER_TEMP "misg-blood-smoke.exe"
+          if (-not (Test-Path $exe)) {
             throw "Blood smoke-test executable was not produced"
           }
-          & "$env:RUNNER_TEMP\misg-blood-smoke.exe"
+          & $exe
+          if ($LASTEXITCODE -ne 0) {
+            throw "Blood smoke-test executable failed"
+          }
