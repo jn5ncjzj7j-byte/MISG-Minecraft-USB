@@ -386,7 +386,8 @@ internal sealed class WebDashboardServer : IAsyncDisposable
 
     private sealed record LoginRequest(string? Pin);
     private sealed record CommandRequest(string Command);
-    private sealed record ModrinthInstallRequest(string ProjectId, string? Type);\n    private sealed record CreateServerRequest(string? Name, string? Version, string? Software);
+    private sealed record ModrinthInstallRequest(string ProjectId, string? Type);
+    private sealed record CreateServerRequest(string? Name, string? Version, string? Software);
     private sealed record LoginAttempt(int Count, DateTime BlockedUntil);
 
     private const string Page = """
