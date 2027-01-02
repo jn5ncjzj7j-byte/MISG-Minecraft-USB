@@ -1,31 +1,24 @@
-# MISG Blood Experiment
+# MISG Blood Edition
 
-This directory is an isolated experiment. It does not replace or modify the production C#/.NET application.
+This is an experimental native Windows interface prototype built with Blood. It is separate from the production C#/.NET application and does not yet control real Minecraft servers.
 
-## Version
+## Current interface
 
-The initial development release tag is `blood-v0.0.1-dev`. Future development builds can use the same `blood-v*` tag pattern.
+- Opens a persistent native desktop window instead of printing to a console and exiting.
+- Includes Home, Servers and Settings navigation.
+- Shows the current experimental integration status.
+- Uses Blood's native UI package.
 
-To create a release:
+## Build
 
-1. Open the repository's **Tags** page or create a new tag in GitHub.
-2. Set the tag name to `blood-v0.0.1-dev`.
-3. Select `experiment/blood-runtime` as the target branch.
-4. Create and push the tag.
+The GitHub Actions workflow downloads and verifies the pinned Blood compiler, installs the native UI dependency, checks and tests the project, and builds `misg-blood-smoke.exe`.
 
-GitHub Actions runs the Windows Blood build and smoke test for the tagged commit. If all steps pass, it creates a GitHub prerelease named after the tag and attaches `misg-blood-smoke.exe`. The tag must point to the Blood experiment branch; tagging another branch will build that other branch's contents instead.
+The CI runner compiles the application but does not launch its interactive window. Actual window behavior must be verified on a Windows desktop.
 
 ## Toolchain
 
-The experiment pins Blood v0.0.30. This is an early pre-alpha release. Windows x86-64 support is experimental, and the upstream project explicitly says not to use its unaudited crypto/TLS implementations in production.
-
-The GitHub Actions workflow downloads the official Windows archive, verifies its SHA-256 digest, and runs the compiler checks and smoke test.
+The experiment pins Blood v0.0.30. Blood is early pre-alpha and Windows x86-64 support is experimental.
 
 ## Scope
 
-- Verify that Blood can be installed and invoked on a Windows runner.
-- Compile a minimal standalone program.
-- Measure compiler/build viability before considering any MISG component.
-- Keep the existing C# application and all production workflows unchanged.
-
-No production code is migrated by this experiment.
+This prototype verifies the native Blood UI runtime and provides an initial MISG interface shell. Server discovery, server start/stop, downloads, console, backups and other production management features are not connected yet.
